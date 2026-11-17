@@ -1,16 +1,20 @@
 # InSitu
 
-Put flat artwork onto a photo of the real venue, in correct perspective, before anything is printed. Built by a graphic designer for event and environmental graphics: stair risers, walls, banners.
+I'm a graphic designer working on event graphics, and I built this for the mockup I dreaded most: artwork on stairs.
 
-One HTML file. Runs entirely in your browser, works offline, uploads nothing.
+InSitu puts flat artwork onto a photo of the real venue, in correct perspective: stair risers, walls, banners. It is one HTML file. It runs entirely in your browser, works offline, and uploads nothing.
 
 ![One artwork cut across 12 stair risers](docs/stairs-after.jpg)
 
-## Why it exists
+## Why I built it
 
-A Photoshop smart object repeats the same content in every copy. A stair graphic needs the opposite: **one continuous image, with each step showing a different strip of it**, each strip in its own perspective. Doing that by hand means 12–20 separate distorts, and redoing all of them every time the artwork changes.
+If you have mocked up a stair graphic, you know the pain. Every riser shows a different strip of one continuous image, each in its own perspective. In Photoshop that means one distort per step, 12, 14, 20 of them, lined up by eye.
 
-InSitu does the geometry, then hands you a layered PSD where every step is a smart object **sharing one artwork**. Edit the artwork once in Photoshop and every step updates, each still showing its own strip.
+A smart object doesn't solve it. Every copy of a smart object shows the same content, and stairs need the opposite.
+
+The worst part was when someone asked to change the artwork. Every step had to be redone. So I only dared to start a stair mockup once the artwork was final, which is exactly when a mockup is least useful.
+
+InSitu does the geometry for me. I mark the bottom and top step, and it works out every step in between. Then it gives me a layered PSD where every step is a smart object **sharing one artwork**. When the artwork changes, I edit it once and every step updates, each still showing its own strip. Now I can mock up the stairs while the design is still moving.
 
 ![Editing the shared smart object once updates every step](docs/psd-edit-once.jpg)
 
