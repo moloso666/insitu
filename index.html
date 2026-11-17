@@ -1,0 +1,1748 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InSitu</title>
+<!--
+  InSitu — preview flat artwork in perspective on a real venue photo.
+  Single file, runs entirely in the browser, works offline, uploads nothing.
+  MIT License. See LICENSE.
+-->
+<style>
+  :root {
+    --bg: #17181b; --panel: #212226; --panel2: #2a2b30; --line: #35363c;
+    --text: #e8e8ea; --dim: #9a9ba3; --accent: #4f8cff; --warn: #ffb347; --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    display: grid; grid-template-rows: 44px 1fr; overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  header {
+    display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header button { white-space: nowrap; }
+  .brand { font-weight: 700; letter-spacing: .02em; margin-right: 8px; }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: 220px 1fr 260px; min-height: 0; }
+  aside { background: var(--panel); padding: 12px; overflow-y: auto; }
+  #left { border-right: 1px solid var(--line); }
+  #right { border-left: 1px solid var(--line); }
+  h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 16px 0 8px; font-weight: 600; }
+  h3:first-child { margin-top: 0; }
+  button, select, input[type=text], input[type=number] {
+    font: inherit; color: var(--text); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #55565e; background: #303137; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #6a9dff; border-color: #6a9dff; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button.block { display: block; width: 100%; margin-bottom: 6px; text-align: left; }
+  input[type=text], input[type=number] { width: 100%; -webkit-user-select: text; user-select: text; }
+  .switch { display: inline-flex; align-items: center; gap: 7px; color: var(--dim); cursor: pointer; padding: 0 6px; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch .track { width: 28px; height: 16px; border-radius: 8px; background: #44454c; position: relative; transition: background .15s; }
+  .switch .track::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #ddd; transition: left .15s; }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track::after { left: 14px; background: #fff; }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.link { background: none; border: none; padding: 2px 0; color: var(--dim); text-decoration: underline; text-underline-offset: 2px; }
+  button.link:hover:not(:disabled) { background: none; color: var(--text); }
+  #restoreBox { display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: auto; }
+  #projName { width: 200px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  label.row { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+  .field { margin-bottom: 10px; }
+  .field select { width: 100%; }
+  .field > span { display: flex; justify-content: space-between; color: var(--dim); margin-bottom: 3px; }
+  .dim { color: var(--dim); }
+  .small { font-size: 11px; }
+  .warn { color: var(--warn); }
+  .btnrow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  #surfList { list-style: none; margin: 0 0 8px; padding: 0; }
+  #surfList li {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px;
+    cursor: pointer; border: 1px solid transparent;
+  }
+  #surfList li:hover { background: var(--panel2); }
+  #surfList li.sel { background: var(--panel2); border-color: var(--accent); }
+  #surfList li .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #surfList li .eye { background: none; border: none; padding: 0 2px; color: var(--dim); }
+  #surfList li .eye.off { opacity: .35; }
+  #thumb {
+    width: 100%; height: 110px; border-radius: 6px; border: 1px dashed var(--line);
+    background: repeating-conic-gradient(#2e2f34 0% 25%, #26272b 0% 50%) 0 0 / 16px 16px;
+    display: flex; align-items: center; justify-content: center; margin-bottom: 8px; overflow: hidden;
+  }
+  #thumb img { max-width: 100%; max-height: 100%; display: block; }
+  #stage { position: relative; overflow: hidden; background: #101113; min-width: 0; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #gl { display: block; }
+  #ov { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px;
+    align-items: center; justify-content: center; text-align: center; color: var(--dim); pointer-events: none;
+  }
+  #empty .big { font-size: 18px; color: var(--text); }
+  #empty button { pointer-events: auto; }
+  #zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
+  #hint {
+    position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 160px); color: var(--dim); font-size: 11px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 6px; pointer-events: none;
+  }
+  #toast {
+    position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+    background: rgba(20,20,22,.92); border: 1px solid var(--line); padding: 7px 14px; border-radius: 8px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80%;
+  }
+  #toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="brand">InSitu</span>
+  <input type="text" id="projName" value="Untitled" aria-label="Project name" spellcheck="false">
+  <span class="spacer"></span>
+  <label class="switch" title="Show or hide outlines and handles (H)"><input type="checkbox" id="btnGuides" checked><span class="track"></span>Guides</label>
+  <button id="btnOpen">Open…</button>
+  <button id="btnSave" title="Save project as JSON (⌘S)">Save</button>
+  <button id="btnPSD" title="Layered PSD: every surface and every step is a smart object; steps share one artwork">Export PSD (beta)</button>
+  <button id="btnExport" class="primary">Export PNG</button>
+</header>
+
+<main>
+  <aside id="left">
+    <h3>Base photo</h3>
+    <button id="btnBase" class="block">Choose photo…</button>
+    <div id="baseInfo" class="dim small">No photo loaded.</div>
+
+    <h3>Surfaces</h3>
+    <ul id="surfList"></ul>
+    <button id="btnAddSingle" class="block">+ Flat surface</button>
+    <button id="btnAddStairs" class="block" title="One artwork cut across every step of a flight">+ Stairs</button>
+
+    <h3>Privacy</h3>
+    <div class="dim small">Runs entirely in your browser. Nothing is uploaded. AI never touches the artwork: placement is a plain perspective transform.</div>
+
+    <h3>Examples</h3>
+    <div class="small"><button class="link" id="btnDemo">Wall demo</button> · <button class="link" id="btnDemoStairs">Stairs demo</button></div>
+  </aside>
+
+  <section id="stage">
+    <div id="world" class="hidden"><canvas id="gl"></canvas></div>
+    <canvas id="ov"></canvas>
+    <div id="empty">
+      <div class="big">Drop a venue photo here</div>
+      <div>or</div>
+      <div><button id="btnBase2">Choose photo…</button> <button id="btnDemo2">Wall demo</button> <button id="btnDemoStairs2">Stairs demo</button></div>
+      <div id="restoreBox" class="hidden">
+        <button id="btnRestore" class="primary">Restore last session</button>
+        <span id="restoreInfo" class="small"></span>
+      </div>
+    </div>
+    <div id="hint" class="hidden">Drag corners · drag inside to move · two-finger scroll to pan · pinch or ⌘-scroll to zoom</div>
+    <div id="zoom" class="hidden">
+      <button id="zOut" title="Zoom out">−</button>
+      <button id="zFit" title="Fit to window">Fit</button>
+      <button id="zIn" title="Zoom in">+</button>
+    </div>
+    <div id="toast"></div>
+  </section>
+
+  <aside id="right">
+    <div id="noSel" class="dim">Select or add a surface to edit it.</div>
+    <div id="insp" class="hidden">
+      <h3>Surface</h3>
+      <div class="field"><input type="text" id="sName" aria-label="Surface name" spellcheck="false"></div>
+
+      <h3>Artwork</h3>
+      <div id="thumb"><span class="dim small">PNG · JPG · SVG</span></div>
+      <div class="btnrow">
+        <button id="btnArt">Choose artwork…</button>
+        <button id="btnArtClear">Remove</button>
+      </div>
+      <div class="btnrow">
+        <button id="btnRot" title="Rotate artwork 90° on the surface">Rotate 90°</button>
+        <button id="btnFlip" title="Mirror artwork horizontally">Flip</button>
+      </div>
+      <div id="convexWarn" class="warn small hidden">Corners are crossed or folded. Drag them into a simple four-sided shape.</div>
+
+      <div id="stairsBox" class="hidden">
+        <h3>Stairs</h3>
+        <div class="dim small" style="margin-bottom:8px">Put the 4 corners on the bottom step (01) and the 4 on the top step. The steps in between are worked out from the perspective.</div>
+        <div class="field"><span>Steps in this flight</span><input type="number" id="stSteps" min="2" max="80" step="1"></div>
+        <div class="field"><span>Steps below this flight</span><input type="number" id="stOffset" min="0" max="200" step="1">
+          <div class="dim small">Above a landing: the steps the artwork already used on the flights below.</div></div>
+        <div class="field"><span>Total steps in the artwork</span><input type="number" id="stTotal" min="2" max="300" step="1">
+          <div class="dim small">The artwork is cut into this many equal strips, numbered from the bottom.</div></div>
+        <h3>Artwork size</h3>
+        <div class="dim small" style="margin-bottom:6px">From the vendor: the size of one riser (the upright face of a step).</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 64px;gap:6px;margin-bottom:6px">
+          <input type="number" id="stW" min="0" step="any" placeholder="Width" aria-label="Riser width">
+          <input type="number" id="stH" min="0" step="any" placeholder="Height" aria-label="Riser height">
+          <select id="stUnit" aria-label="Unit"><option>in</option><option>ft</option><option>cm</option><option>mm</option></select>
+        </div>
+        <div class="small" id="stCanvas"></div>
+        <div class="warn small hidden" id="stRatioWarn" style="margin-top:4px"></div>
+        <h3></h3>
+        <div class="dim small" id="stStepInfo"></div>
+        <div class="btnrow" style="margin-top:6px"><button id="stReset">Reset step tweaks</button></div>
+      </div>
+
+      <h3>Look</h3>
+      <div class="field">
+        <span>Light from</span>
+        <select id="sLight" aria-label="Light from">
+          <option value="smooth">Surrounding wall</option>
+          <option value="pixel">Wall underneath</option>
+        </select>
+        <div class="dim small" id="lightNote"></div>
+      </div>
+      <div class="field">
+        <span>Blend into scene <b id="vBlend"></b></span>
+        <input type="range" id="sBlend" min="0" max="100" step="1">
+        <div class="dim small">0 = pasted on top. 100 = takes the full light and shadow.</div>
+      </div>
+      <div class="field" id="fabricField">
+        <span>Fabric texture <b id="vFabric"></b></span>
+        <input type="range" id="sFabric" min="0" max="100" step="1">
+        <div class="dim small">Keeps wrinkles and seams from the photo. Also brings back faint edges of anything printed there.</div>
+      </div>
+      <div class="field">
+        <span>Opacity <b id="vOpacity"></b></span>
+        <input type="range" id="sOpacity" min="0" max="100" step="1">
+      </div>
+
+      <div class="btnrow"><button id="btnDel">Delete surface</button></div>
+    </div>
+
+    <h3>Export label</h3>
+    <label class="row"><input type="checkbox" id="xOn"> Add a label to the exported image</label>
+    <div class="field"><input type="text" id="xNote" placeholder="e.g. Camera angle adjusted with AI" spellcheck="false"></div>
+    <label class="row"><input type="checkbox" id="xName"> Project name</label>
+    <label class="row"><input type="checkbox" id="xDate"> Date</label>
+    <div class="field">
+      <select id="xCorner" aria-label="Label corner">
+        <option value="br">Bottom right</option><option value="bl">Bottom left</option>
+        <option value="tr">Top right</option><option value="tl">Top left</option>
+      </select>
+    </div>
+  </aside>
+</main>
+
+<input type="file" id="fBase" accept="image/*" class="hidden">
+<input type="file" id="fArt" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden">
+<input type="file" id="fProj" accept="application/json,.json" class="hidden">
+
+<script>
+'use strict';
+/* =====================================================================
+   Geometry
+   ===================================================================== */
+
+// Homography taking the unit square (0,0)(1,0)(1,1)(0,1) to corners TL,TR,BR,BL.
+// Returned row-major: [a,b,c, d,e,f, g,h,1].
+function squareToQuad(c) {
+  const [x0, y0] = c[0], [x1, y1] = c[1], [x2, y2] = c[2], [x3, y3] = c[3];
+  const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(den) < 1e-12) return null;
+  const g = (sx * dy2 - dx2 * sy) / den;
+  const h = (dx1 * sy - sx * dy1) / den;
+  return [
+    x1 - x0 + g * x1, x3 - x0 + h * x3, x0,
+    y1 - y0 + g * y1, y3 - y0 + h * y3, y0,
+    g, h, 1,
+  ];
+}
+function applyH(m, u, v) {
+  const w = m[6] * u + m[7] * v + m[8];
+  return [(m[0] * u + m[1] * v + m[2]) / w, (m[3] * u + m[4] * v + m[5]) / w];
+}
+// Inverse up to scale (adjugate), normalised so the largest entry is 1.
+function invert3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const r = [
+    e * i - f * h, c * h - b * i, b * f - c * e,
+    f * g - d * i, a * i - c * g, c * d - a * f,
+    d * h - e * g, b * g - a * h, a * e - b * d,
+  ];
+  let mx = 0;
+  for (const v of r) mx = Math.max(mx, Math.abs(v));
+  return mx ? r.map(v => v / mx) : null;
+}
+function pointInPoly(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function isConvex(c) {
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = c[i], b = c[(i + 1) % 4], d = c[(i + 2) % 4];
+    const cr = (b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0]);
+    if (Math.abs(cr) < 1e-9) return false;
+    const s = Math.sign(cr);
+    if (sign && s !== sign) return false;
+    sign = s;
+  }
+  return true;
+}
+
+/* =====================================================================
+   Presets — a surface is preset(anchors, params) -> ordered quads.
+   Adding a new scene type means adding an entry here.
+   Each quad: { corners: [TL,TR,BR,BL] in base-photo pixels, uv: [u0,v0,u1,v1] }
+   ===================================================================== */
+const PRESETS = {
+  single: {
+    label: 'Flat surface',
+    quads(surface) {
+      return [{ corners: surface.anchors, uv: [0, 0, 1, 1], index: 0 }];
+    },
+  },
+  // Anchors: bottom riser TL,TR,BR,BL then top riser TL,TR,BR,BL.
+  // The bottom edges of all risers lie on one plane and are evenly spaced in 3D,
+  // so a homography from the unit square onto the quad (top riser bottom edge →
+  // bottom riser bottom edge) puts riser k's bottom edge exactly at v = 1 - k/(n-1).
+  // Same for the top edges. Riser k is the quad between the two rails.
+  stairs: {
+    label: 'Stairs',
+    quads(s) {
+      const a = s.anchors, p = stairParams(s);
+      const Hb = squareToQuad([a[7], a[6], a[2], a[3]]);
+      const Ht = squareToQuad([a[4], a[5], a[1], a[0]]);
+      if (!Hb || !Ht) return [];
+      const out = [];
+      for (let k = 0; k < p.steps; k++) {
+        const v = 1 - k / (p.steps - 1);
+        let c = [applyH(Ht, 0, v), applyH(Ht, 1, v), applyH(Hb, 1, v), applyH(Hb, 0, v)];
+        const o = s.overrides[k];
+        if (o) c = c.map((q, i) => [q[0] + o[i][0], q[1] + o[i][1]]);
+        const g = p.offset + k, r = p.total - 1 - g;   // g counts from the bottom; strip r from the top
+        out.push({ corners: c, uv: [0, r / p.total, 1, (r + 1) / p.total], index: k, label: String(g + 1).padStart(2, '0') });
+      }
+      return out;
+    },
+  },
+};
+function stairParams(s) {
+  const steps = Math.min(80, Math.max(2, Math.round(s.params.steps) || 10));
+  const offset = Math.max(0, Math.round(s.params.offset) || 0);
+  const total = Math.max(steps + offset, Math.round(s.params.total) || 0);
+  return { steps, offset, total };
+}
+function quadsOf(s) { return PRESETS[s.preset].quads(s); }
+
+/* =====================================================================
+   State (saved to JSON) and runtime (not saved)
+   ===================================================================== */
+const FORMAT_VERSION = 1;
+const state = {
+  name: 'Untitled',
+  base: null,        // { dataURL, w, h, name }
+  artworks: {},      // id -> { dataURL, name }
+  surfaces: [],      // { id, name, preset, anchors, params, overrides, artworkId, blend, opacity, visible }
+  exportOpts: { on: false, note: '', showName: true, showDate: true, corner: 'br' },
+};
+const rt = {
+  baseCanvas: null,  // base photo flattened on white, at working resolution
+  k: 1,              // working resolution / original resolution
+  lum: null,         // small RGBA copy of the base for brightness matching
+  art: {},           // id -> { source, tex, w, h, thumbURL }
+  view: { s: 1, tx: 0, ty: 0 },
+  sel: null, activeHandle: null, activeStep: null,
+  guides: true, drag: null, space: false,
+  history: [], meanCache: new Map(), lightCache: new Map(),
+};
+const $ = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const selSurface = () => state.surfaces.find(s => s.id === rt.sel) || null;
+
+/* =====================================================================
+   WebGL
+   ===================================================================== */
+const glCanvas = $('gl');
+const gl = glCanvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
+let G = null;
+
+const VS = `#version 300 es
+in vec2 aPos; uniform vec2 uSize; out vec2 vPos;
+void main(){ vPos = aPos; vec2 c = aPos / uSize * 2.0 - 1.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0); }`;
+const FS_BASE = `#version 300 es
+precision highp float;
+in vec2 vPos; uniform vec2 uSize; uniform sampler2D uBase; out vec4 o;
+void main(){ o = vec4(texture(uBase, vPos / uSize).rgb, 1.0); }`;
+// Per-pixel inverse homography: exact perspective, no mesh subdivision.
+// Artwork texture is premultiplied; output is premultiplied.
+const FS_QUAD = `#version 300 es
+precision highp float;
+in vec2 vPos;
+uniform vec2 uSize; uniform sampler2D uBase; uniform sampler2D uArt;
+uniform mat3 uHinv; uniform vec4 uUV; uniform vec3 uMean;
+uniform float uBlend; uniform float uOpacity;
+uniform int uMode; uniform vec3 uC[6];
+uniform float uFabric; uniform float uBlurLod; uniform vec2 uBlurOff;
+out vec4 o;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+void main(){
+  vec3 q = uHinv * vec3(vPos, 1.0);
+  vec2 uv = q.xy / q.z;
+  vec2 fw = max(fwidth(uv), vec2(1e-7));
+  vec2 d = min(uv, 1.0 - uv) / fw;
+  float edge = clamp(min(d.x, d.y) + 0.5, 0.0, 1.0);
+  if (edge <= 0.0) discard;
+  vec4 art = texture(uArt, mix(uUV.xy, uUV.zw, clamp(uv, 0.0, 1.0)));
+  vec2 bp = vPos / uSize;
+  vec3 base = texture(uBase, bp).rgb;
+  vec3 shade;
+  if (uMode == 0) {
+    // Wall underneath: scene colour relative to the surface's own average,
+    // so a mid-lit wall leaves the artwork unchanged and shadows darken it.
+    shade = base / max(uMean, vec3(0.04));
+  } else {
+    // Surrounding wall: smooth light field fitted to a ring of samples just
+    // outside the surface, so whatever is painted inside never shows through.
+    vec2 t = clamp(uv, 0.0, 1.0);
+    shade = clamp(uC[0] + uC[1] * t.x + uC[2] * t.y + uC[3] * t.x * t.y + uC[4] * t.x * t.x + uC[5] * t.y * t.y, 0.55, 1.45);
+    if (uFabric > 0.0) {
+      // Fabric texture: only the fine light/dark ripple of the photo (wrinkles, seams).
+      vec3 blur = 0.25 * (
+        textureLod(uBase, bp + vec2(-uBlurOff.x, -uBlurOff.y), uBlurLod).rgb +
+        textureLod(uBase, bp + vec2( uBlurOff.x, -uBlurOff.y), uBlurLod).rgb +
+        textureLod(uBase, bp + vec2(-uBlurOff.x,  uBlurOff.y), uBlurLod).rgb +
+        textureLod(uBase, bp + vec2( uBlurOff.x,  uBlurOff.y), uBlurLod).rgb);
+      // Capped: wrinkles are gentle, old print edges are strong; the cap keeps
+      // the first and flattens the second to a faint trace.
+      float detail = clamp(dot(base, LUMA) / max(dot(blur, LUMA), 0.03), 0.85, 1.15);
+      shade *= mix(1.0, detail, uFabric);
+    }
+  }
+  shade = clamp(shade, 0.0, 1.8);
+  vec3 col = mix(art.rgb, art.rgb * shade, uBlend);
+  o = vec4(col, art.a) * (uOpacity * edge);
+}`;
+
+function initGL() {
+  if (!gl) return false;
+  const compile = (type, src) => {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  };
+  const program = (vs, fs, names) => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (const n of names) u[n] = gl.getUniformLocation(p, n);
+    return { p, u };
+  };
+  G = {
+    base: program(VS, FS_BASE, ['uSize', 'uBase']),
+    quad: program(VS, FS_QUAD, ['uSize', 'uBase', 'uArt', 'uHinv', 'uUV', 'uMean', 'uBlend', 'uOpacity', 'uMode', 'uC', 'uFabric', 'uBlurLod', 'uBlurOff']),
+    vbo: gl.createBuffer(),
+    baseTex: null,
+    maxTex: Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 8192),
+    aniso: gl.getExtension('EXT_texture_filter_anisotropic'),
+  };
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.vbo);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  return true;
+}
+function makeTexture(source, { mip, premultiply }) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  if (mip) {
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (G.aniso) gl.texParameterf(gl.TEXTURE_2D, G.aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(8, gl.getParameter(G.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  } else {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  }
+  return t;
+}
+function drawVerts(arr) {
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// Average scene colour inside a quad, from the small copy of the base photo.
+function quadMean(corners) {
+  const key = corners.flat().map(v => v.toFixed(1)).join(',');
+  let m = rt.meanCache.get(key);
+  if (m) return m;
+  const L = rt.lum, f = L.w / state.base.w;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of corners) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const ax = Math.max(0, Math.floor(x0 * f)), bx = Math.min(L.w - 1, Math.ceil(x1 * f));
+  const ay = Math.max(0, Math.floor(y0 * f)), by = Math.min(L.h - 1, Math.ceil(y1 * f));
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) {
+    if (!pointInPoly([(x + .5) / f, (y + .5) / f], corners)) continue;
+    const i = (y * L.w + x) * 4;
+    r += L.data[i]; g += L.data[i + 1]; b += L.data[i + 2]; n++;
+  }
+  m = n ? [r / n / 255, g / n / 255, b / n / 255] : [.5, .5, .5];
+  if (rt.meanCache.size > 200) rt.meanCache.clear();
+  rt.meanCache.set(key, m);
+  return m;
+}
+
+// ---------- Smooth light from the surrounding wall ----------
+// Sample a ring just outside the quad (in the wall's own plane), fit a smooth
+// quadratic light field per colour channel, and reject outliers such as a
+// neighbouring banner or a doorway with a robust (Tukey) reweighting.
+const LIGHT_BASIS = (u, v) => [1, u, v, u * v, u * u, v * v];
+function solveLinear(A, b) {
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    if (Math.abs(M[c][c]) < 1e-10) return null;
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+function sampleSmall(x, y) {
+  const L = rt.lum, f = L.w / state.base.w;
+  const ix = Math.floor(x * f), iy = Math.floor(y * f);
+  if (ix < 0 || iy < 0 || ix >= L.w || iy >= L.h) return null;
+  const i = (iy * L.w + ix) * 4;
+  return [L.data[i] / 255, L.data[i + 1] / 255, L.data[i + 2] / 255];
+}
+const lumOf = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+function ringLight(corners) {
+  const key = corners.flat().map(v => v.toFixed(1)).join(',');
+  if (rt.lightCache.has(key)) return rt.lightCache.get(key);
+  const H = squareToQuad(corners);
+  let fit = null;
+  if (H) {
+    const wc = H[6] * .5 + H[7] * .5 + H[8];
+    const S = [], N = 40;
+    for (const d of [0.02, 0.045, 0.075]) for (let i = 0; i < N; i++) {
+      const t = (i + 0.5) / N;
+      for (const [u, v] of [[t, -d], [t, 1 + d], [-d, t], [1 + d, t]]) {
+        if (Math.sign(H[6] * u + H[7] * v + H[8]) !== Math.sign(wc)) continue; // beyond the horizon
+        const p = applyH(H, u, v), c = sampleSmall(p[0], p[1]);
+        if (c) S.push({ u, v, c, l: lumOf(c), w: 1, p });
+      }
+    }
+    if (S.length >= 30) {
+      // Brightness only: surroundings are often coloured glass or other banners,
+      // and a colour cast from them looks worse than no cast at all.
+      let coef = null;
+      for (let it = 0; it < 8; it++) {
+        const A = Array.from({ length: 6 }, () => new Array(6).fill(0)), b = new Array(6).fill(0);
+        let sw = 0;
+        for (const s of S) {
+          if (!s.w) continue;
+          const f = LIGHT_BASIS(s.u, s.v);
+          sw += s.w;
+          for (let r = 0; r < 6; r++) { b[r] += s.w * f[r] * s.l; for (let k = 0; k < 6; k++) A[r][k] += s.w * f[r] * f[k]; }
+        }
+        // Damp the curved terms so a busy surrounding cannot bend the light much;
+        // a tiny ridge on the rest keeps it solvable when a side is missing.
+        for (let r = 0; r < 6; r++) A[r][r] += r >= 3 ? 0.05 * sw : 1e-4;
+        const c1 = solveLinear(A, b);
+        if (!c1) { coef = null; break; }
+        coef = [c1, c1, c1];
+        const res = S.map(s => {
+          const pred = LIGHT_BASIS(s.u, s.v).reduce((a, x, k) => a + x * c1[k], 0);
+          return (s.l - pred) / Math.max(pred, 0.03);
+        });
+        const abs = res.map(Math.abs).sort((a, b) => a - b);
+        const scale = Math.max(0.03, 1.4826 * abs[abs.length >> 1]) * 4.685;
+        S.forEach((s, i) => { const r = res[i] / scale; s.w = Math.abs(r) < 1 ? (1 - r * r) ** 2 : 0; });
+      }
+      if (coef) {
+        // Mean light over the quad; the renderer divides by it (or by the mean of a
+        // whole flight of stairs) so only variation is applied.
+        let mean = 0;
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++)
+          mean += LIGHT_BASIS((x + .5) / 8, (y + .5) / 8).reduce((a, v, k) => a + v * coef[0][k], 0) / 64;
+        fit = { c: coef[0], mean, samples: S };
+      }
+    }
+  }
+  if (rt.lightCache.size > 200) rt.lightCache.clear();
+  rt.lightCache.set(key, fit);
+  return fit;
+}
+const FLAT_LIGHT = [1, 1, 1, ...new Array(15).fill(0)];
+const lightUniform = (fit, norm) => {
+  const flat = [];
+  for (let k = 0; k < 6; k++) for (let ch = 0; ch < 3; ch++) flat.push(fit.c[k] / Math.max(norm, 0.03));
+  return flat;
+};
+// Normalisers. A single surface is normalised to its own average. A flight of
+// stairs is normalised to the flight's average, so a riser in shadow stays darker
+// than one in the light.
+function smoothNorm(s, quads) {
+  if (s.preset !== 'stairs') return null;
+  const ms = quads.map(q => ringLight(q.corners)).filter(Boolean).map(f => f.mean);
+  return ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : null;
+}
+function pixelNorm(s, quads) {
+  if (s.preset !== 'stairs') return null;
+  const m = [0, 0, 0];
+  for (const q of quads) { const qm = quadMean(q.corners); for (let i = 0; i < 3; i++) m[i] += qm[i] / quads.length; }
+  return m;
+}
+
+function renderGL() {
+  if (!state.base || !G) return;
+  const { w, h } = state.base;
+  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  gl.disable(gl.BLEND);
+  gl.useProgram(G.base.p);
+  gl.uniform2f(G.base.u.uSize, w, h);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.baseTex);
+  gl.uniform1i(G.base.u.uBase, 0);
+  drawVerts([0, 0, w, 0, 0, h, w, h]);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(G.quad.p);
+  const u = G.quad.u;
+  gl.uniform2f(u.uSize, w, h);
+  gl.uniform1i(u.uBase, 0);
+  gl.uniform1i(u.uArt, 1);
+  for (const s of state.surfaces) {
+    const art = rt.art[s.artworkId];
+    if (!s.visible || !art) continue;
+    drawSurface(s, art.tex, s.opacity);
+  }
+}
+// Draws one surface's quads with the quad program (already bound with uSize/uBase/uArt).
+function drawSurface(s, artTex, opacity) {
+    const u = G.quad.u, w = state.base.w, h = state.base.h;
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, artTex);
+    gl.uniform1f(u.uBlend, s.blend);
+    gl.uniform1f(u.uOpacity, opacity);
+    gl.uniform1i(u.uMode, s.light === 'smooth' ? 1 : 0);
+    gl.uniform1f(u.uFabric, s.light === 'smooth' ? s.fabric : 0);
+    gl.uniform1f(u.uBlurLod, G.blurLod);
+    gl.uniform2f(u.uBlurOff, G.blurOff[0], G.blurOff[1]);
+    const quads = quadsOf(s);
+    const sNorm = s.light === 'smooth' ? smoothNorm(s, quads) : null;
+    const pNorm = s.light === 'smooth' ? null : pixelNorm(s, quads);
+    for (const q of quads) {
+      if (!isConvex(q.corners)) continue;
+      const H = squareToQuad(q.corners), Hi = H && invert3(H);
+      if (!Hi) continue;
+      gl.uniformMatrix3fv(u.uHinv, false, [Hi[0], Hi[3], Hi[6], Hi[1], Hi[4], Hi[7], Hi[2], Hi[5], Hi[8]]);
+      gl.uniform4f(u.uUV, q.uv[0], q.uv[1], q.uv[2], q.uv[3]);
+      if (s.light === 'smooth') {
+        const fit = ringLight(q.corners);
+        gl.uniform3fv(u.uC, fit ? lightUniform(fit, sNorm ?? fit.mean) : FLAT_LIGHT);
+      } else {
+        const m = pNorm || quadMean(q.corners);
+        gl.uniform3f(u.uMean, m[0], m[1], m[2]);
+      }
+      const pad = 2 / rt.k;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of q.corners) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+      drawVerts([x0, y0, x1, y0, x0, y1, x1, y1]);
+    }
+}
+// The light InSitu puts on a surface, as a per-pixel factor (1 = unchanged), with
+// the surface's Blend applied. Drawn by the same shader on a mid-grey "artwork"
+// over black, so values up to ~2 fit in 8 bits. Returns rows top-down, doc size.
+function shadeOf(s) {
+  if (!G.grayTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 1;
+    const x = c.getContext('2d'); x.fillStyle = 'rgb(128,128,128)'; x.fillRect(0, 0, 1, 1);
+    G.grayTex = makeTexture(c, { mip: false, premultiply: true });
+  }
+  const W = glCanvas.width, H = glCanvas.height;
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(G.quad.p);
+  gl.uniform2f(G.quad.u.uSize, state.base.w, state.base.h);
+  gl.uniform1i(G.quad.u.uBase, 0); gl.uniform1i(G.quad.u.uArt, 1);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.baseTex);
+  drawSurface(s, G.grayTex, 1);
+  const px = new Uint8Array(W * H * 4);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const out = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = ((H - 1 - y) * W + x) * 4, o = (y * W + x) * 3;   // GL rows are bottom-up
+    for (let c = 0; c < 3; c++) out[o + c] = px[i + c] / 128;
+  }
+  renderGL();
+  return out;
+}
+
+/* =====================================================================
+   Overlay (outlines, handles, loupe) — drawn in screen space
+   ===================================================================== */
+const ov = $('ov'), octx = ov.getContext('2d');
+const stage = $('stage');
+const toScreen = p => [p[0] * rt.view.s + rt.view.tx, p[1] * rt.view.s + rt.view.ty];
+const toImage = p => [(p[0] - rt.view.tx) / rt.view.s, (p[1] - rt.view.ty) / rt.view.s];
+const CORNER_NAMES = ['TL', 'TR', 'BR', 'BL'];
+
+function renderOverlay() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = stage.clientWidth, Hh = stage.clientHeight;
+  if (ov.width !== Math.round(W * dpr) || ov.height !== Math.round(Hh * dpr)) {
+    ov.width = Math.round(W * dpr); ov.height = Math.round(Hh * dpr);
+  }
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.clearRect(0, 0, W, Hh);
+  if (!state.base) return;
+  for (const s of state.surfaces) {
+    if (!s.visible) continue;
+    const selected = s.id === rt.sel;
+    const hasArt = !!rt.art[s.artworkId];
+    if (!rt.guides && hasArt) continue;
+    const quads = quadsOf(s);
+    const isStairs = s.preset === 'stairs';
+    const labelAt = (txt, x, y, size) => {
+      octx.font = `${size}px sans-serif`; octx.textAlign = 'center'; octx.textBaseline = 'middle';
+      octx.lineWidth = 3; octx.strokeStyle = 'rgba(0,0,0,.7)'; octx.strokeText(txt, x, y);
+      octx.fillStyle = '#fff'; octx.fillText(txt, x, y);
+    };
+    for (const q of quads) {
+      const pts = q.corners.map(toScreen);
+      octx.beginPath();
+      pts.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1]));
+      octx.closePath();
+      if (!hasArt) { octx.fillStyle = 'rgba(79,140,255,.22)'; octx.fill(); }
+      const activeStep = selected && isStairs && q.index === rt.activeStep;
+      if (rt.guides) {
+        octx.lineWidth = activeStep ? 2 : selected ? 1.5 : 1;
+        octx.strokeStyle = activeStep ? '#ffb347' : selected ? '#4f8cff' : 'rgba(255,255,255,.55)';
+        octx.stroke();
+      }
+      const cx = pts.reduce((a, p) => a + p[0], 0) / 4, cy = pts.reduce((a, p) => a + p[1], 0) / 4;
+      if (isStairs && rt.guides && selected) {
+        const hpx = Math.abs(pts[3][1] - pts[0][1]);
+        if (hpx > 9) labelAt(q.label, cx, cy, Math.min(12, Math.max(8, hpx * 0.6)));
+      } else if (!hasArt && !isStairs) {
+        octx.fillStyle = '#fff'; octx.font = '12px sans-serif'; octx.textAlign = 'center'; octx.textBaseline = 'middle';
+        octx.fillText('Add artwork →', cx, cy);
+      }
+    }
+    if (selected && rt.guides && s.light === 'smooth' && hasArt && !(rt.drag && rt.drag.type !== 'pan')) {
+      const shown = isStairs ? quads.filter(q => q.index === rt.activeStep) : quads;
+      for (const q of shown) {
+        const fit = ringLight(q.corners);
+        if (!fit) continue;
+        fit.samples.forEach((smp, i) => {
+          if (i % 2) return;
+          const p = toScreen(smp.p);
+          octx.fillStyle = smp.w > 0.3 ? 'rgba(80,220,140,.75)' : 'rgba(255,90,90,.85)';
+          octx.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3);
+        });
+      }
+    }
+    if (selected && rt.guides) {
+      for (const h of handlesOf(s)) {
+        const p = toScreen(h.p), step = h.kind === 'step';
+        octx.beginPath(); octx.arc(p[0], p[1], step ? 4.5 : 6, 0, Math.PI * 2);
+        octx.fillStyle = h.key === rt.activeHandle ? (step ? '#ffb347' : '#4f8cff') : '#fff';
+        octx.fill(); octx.lineWidth = 1.5; octx.strokeStyle = step ? '#8a5a12' : '#1b3f8a'; octx.stroke();
+        if (!step) labelAt(h.label, p[0], p[1] + (h.i % 4 < 2 ? -14 : 14), 10);
+      }
+    }
+  }
+  if (rt.drag && rt.drag.type === 'handle') drawLoupe(rt.drag.pos, W, Hh);
+}
+// Draggable points of a surface. Anchors always; for stairs, also the corners of
+// the step being fine-tuned (those move only that step, stored as offsets).
+function handlesOf(s) {
+  const st = s.preset === 'stairs';
+  const hs = s.anchors.map((p, i) => ({
+    key: 'a' + i, kind: 'anchor', i, p,
+    label: st ? (i < 4 ? 'Bottom ' : 'Top ') + CORNER_NAMES[i % 4] : CORNER_NAMES[i],
+  }));
+  if (st && rt.activeStep != null && s.id === rt.sel) {
+    const q = quadsOf(s).find(q => q.index === rt.activeStep);
+    if (q) q.corners.forEach((p, i) => hs.push({ key: `s${q.index}:${i}`, kind: 'step', k: q.index, i, p }));
+  }
+  return hs;
+}
+function moveHandle(s, key, np) {
+  if (key[0] === 'a') { s.anchors[+key.slice(1)] = np; return; }
+  const [k, i] = key.slice(1).split(':').map(Number);
+  const h = handlesOf(s).find(h => h.key === key); if (!h) return;
+  const o = s.overrides[k] || (s.overrides[k] = [[0, 0], [0, 0], [0, 0], [0, 0]]);
+  o[i] = [o[i][0] + np[0] - h.p[0], o[i][1] + np[1] - h.p[1]];
+}
+// Magnified view of the bare photo around the corner being dragged.
+function drawLoupe(a, W, Hh) {
+  const R = 64, p = toScreen(a);
+  const Z = Math.max(rt.view.s * 3, 3);
+  let cx = p[0] - R - 28, cy = p[1] - R - 28;
+  if (cx < R + 8) cx = p[0] + R + 28;
+  if (cy < R + 8) cy = p[1] + R + 28;
+  cx = Math.min(cx, W - R - 8); cy = Math.min(cy, Hh - R - 8);
+  octx.save();
+  octx.beginPath(); octx.arc(cx, cy, R, 0, Math.PI * 2); octx.clip();
+  octx.fillStyle = '#000'; octx.fillRect(cx - R, cy - R, R * 2, R * 2);
+  octx.imageSmoothingEnabled = Z < 6;
+  const half = R / Z, k = rt.k;
+  octx.drawImage(rt.baseCanvas, (a[0] - half) * k, (a[1] - half) * k, half * 2 * k, half * 2 * k, cx - R, cy - R, R * 2, R * 2);
+  octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = 1;
+  octx.beginPath();
+  octx.moveTo(cx - R, cy + .5); octx.lineTo(cx - 6, cy + .5); octx.moveTo(cx + 6, cy + .5); octx.lineTo(cx + R, cy + .5);
+  octx.moveTo(cx + .5, cy - R); octx.lineTo(cx + .5, cy - 6); octx.moveTo(cx + .5, cy + 6); octx.lineTo(cx + .5, cy + R);
+  octx.stroke();
+  octx.restore();
+  octx.beginPath(); octx.arc(cx, cy, R, 0, Math.PI * 2);
+  octx.lineWidth = 2; octx.strokeStyle = '#4f8cff'; octx.stroke();
+}
+
+let rafPending = false;
+function requestRender() {
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => { rafPending = false; renderGL(); renderOverlay(); });
+}
+function applyView() {
+  const v = rt.view;
+  $('world').style.transform = `translate(${v.tx}px,${v.ty}px) scale(${v.s})`;
+  requestRender();
+}
+function fitView() {
+  if (!state.base) return;
+  const W = stage.clientWidth, Hh = stage.clientHeight, { w, h } = state.base;
+  const s = Math.min(W / w, Hh / h) * 0.94;
+  rt.view = { s, tx: (W - w * s) / 2, ty: (Hh - h * s) / 2 };
+  applyView();
+}
+function zoomAt(sx, sy, factor) {
+  const v = rt.view, ns = Math.min(40, Math.max(0.02, v.s * factor)), f = ns / v.s;
+  v.tx = sx - (sx - v.tx) * f; v.ty = sy - (sy - v.ty) * f; v.s = ns;
+  applyView();
+}
+
+/* =====================================================================
+   Loading images
+   ===================================================================== */
+const readAs = (file, how) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result); r.onerror = () => rej(r.error);
+  r[how](file);
+});
+function loadImage(src) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error('Could not read that image.'));
+    im.src = src;
+  });
+}
+const isSVG = dataURL => /^data:image\/svg\+xml/i.test(dataURL);
+function dataURLToText(d) {
+  const i = d.indexOf(','), head = d.slice(0, i), body = d.slice(i + 1);
+  if (/;base64/i.test(head)) {
+    const bin = atob(body), bytes = new Uint8Array(bin.length);
+    for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+    return new TextDecoder().decode(bytes);
+  }
+  return decodeURIComponent(body);
+}
+// SVG is rasterised by the browser at a size we choose, so it stays sharp.
+// Width/height are set explicitly because SVGs without them load at size 0 in some browsers.
+async function rasteriseSVG(dataURL, maxSide) {
+  const doc = new DOMParser().parseFromString(dataURLToText(dataURL), 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== 'svg') throw new Error('That SVG could not be parsed.');
+  let w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+  const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) { w = vb[2]; h = vb[3]; }
+  else if (w > 0 && h > 0) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  else { w = 1000; h = 1000; }
+  const f = maxSide / Math.max(w, h);
+  const W = Math.max(1, Math.round(w * f)), Hh = Math.max(1, Math.round(h * f));
+  svg.setAttribute('width', W); svg.setAttribute('height', Hh);
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(doc));
+  const im = await loadImage(url);
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  c.getContext('2d').drawImage(im, 0, 0, W, Hh);
+  return c;
+}
+async function toCanvas(dataURL, maxSide) {
+  if (isSVG(dataURL)) return rasteriseSVG(dataURL, Math.min(maxSide, 4096));
+  const im = await loadImage(dataURL);
+  const w = im.naturalWidth, h = im.naturalHeight;
+  if (!w || !h) throw new Error('That image has no size.');
+  const f = Math.min(1, maxSide / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * f)); c.height = Math.max(1, Math.round(h * f));
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  c.origW = w; c.origH = h;
+  return c;
+}
+
+async function setBase(dataURL, name) {
+  const src = await toCanvas(dataURL, G.maxTex);
+  const w = src.origW || src.width, h = src.origH || src.height;
+  const flat = document.createElement('canvas'); flat.width = src.width; flat.height = src.height;
+  const fx = flat.getContext('2d');
+  fx.fillStyle = '#fff'; fx.fillRect(0, 0, flat.width, flat.height); fx.drawImage(src, 0, 0);
+  rt.baseCanvas = flat; rt.k = flat.width / w;
+  state.base = { dataURL, w, h, name: name || 'photo' };
+
+  const lf = Math.min(1, 480 / Math.max(flat.width, flat.height));
+  const lc = document.createElement('canvas');
+  lc.width = Math.max(1, Math.round(flat.width * lf)); lc.height = Math.max(1, Math.round(flat.height * lf));
+  const lx = lc.getContext('2d', { willReadFrequently: true });
+  lx.drawImage(flat, 0, 0, lc.width, lc.height);
+  rt.lum = { w: lc.width, h: lc.height, data: lx.getImageData(0, 0, lc.width, lc.height).data };
+  rt.meanCache.clear(); rt.lightCache.clear();
+
+  glCanvas.width = flat.width; glCanvas.height = flat.height;
+  glCanvas.style.width = w + 'px'; glCanvas.style.height = h + 'px';
+  if (G.baseTex) gl.deleteTexture(G.baseTex);
+  G.baseTex = makeTexture(flat, { mip: true, premultiply: false });
+  // Blur scale for fabric texture: roughly 1/160 of the photo's long side.
+  G.blurLod = Math.max(0, Math.log2(Math.max(flat.width, flat.height) / 160));
+  const texel = 2 ** G.blurLod;
+  G.blurOff = [0.5 * texel / flat.width, 0.5 * texel / flat.height];
+
+  $('world').classList.remove('hidden');
+  $('empty').classList.add('hidden'); $('zoom').classList.remove('hidden'); $('hint').classList.remove('hidden');
+  $('baseInfo').textContent = `${state.base.name} · ${w} × ${h} px` + (rt.k < 1 ? ` (working at ${flat.width} × ${flat.height})` : '');
+  fitView();
+}
+async function addArtwork(dataURL, name, id) {
+  const source = await toCanvas(dataURL, G.maxTex);
+  id = id || uid();
+  if (rt.art[id]) gl.deleteTexture(rt.art[id].tex);
+  const t = document.createElement('canvas'), f = Math.min(1, 480 / Math.max(source.width, source.height));
+  t.width = Math.max(1, Math.round(source.width * f)); t.height = Math.max(1, Math.round(source.height * f));
+  t.getContext('2d').drawImage(source, 0, 0, t.width, t.height);
+  rt.art[id] = { tex: makeTexture(source, { mip: true, premultiply: true }), w: source.width, h: source.height, thumbURL: t.toDataURL() };
+  state.artworks[id] = { dataURL, name: name || 'artwork' };
+  return id;
+}
+
+/* =====================================================================
+   Surfaces, history
+   ===================================================================== */
+// Two kinds of undo step: a surface edit (small), and a whole-project snapshot
+// taken before anything replaces the project or the photo (Demo, Open, new photo).
+// Snapshots share the image data strings, so they cost little memory.
+function trimHistory() { if (rt.history.length > 100) rt.history.shift(); }
+function pushHistory() {
+  rt.history.push({ kind: 'surf', data: JSON.stringify({ surfaces: state.surfaces, sel: rt.sel }) });
+  trimHistory();
+}
+function pushProjectHistory() {
+  if (!state.base) return;
+  rt.history.push({ kind: 'project', doc: projectDoc(true), sel: rt.sel });
+  trimHistory();
+}
+async function undo() {
+  const h = rt.history.pop();
+  if (!h) return toast('Nothing to undo');
+  if (h.kind === 'project') {
+    await loadProject(h.doc);
+    rt.sel = h.sel; refreshUI(); requestRender();
+    return toast('Back to the previous project');
+  }
+  const o = JSON.parse(h.data);
+  state.surfaces = o.surfaces; rt.sel = o.sel; rt.activeHandle = null;
+  refreshUI(); requestRender();
+}
+function addSurface() {
+  if (!state.base) return toast('Choose a base photo first');
+  pushHistory();
+  // Start as a rectangle in the middle of what is currently on screen.
+  const W = stage.clientWidth, Hh = stage.clientHeight;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const a = toImage([W * .32, Hh * .3]), b = toImage([W * .68, Hh * .7]);
+  const x0 = clamp(a[0], 0, state.base.w), y0 = clamp(a[1], 0, state.base.h);
+  const x1 = clamp(b[0], 0, state.base.w), y1 = clamp(b[1], 0, state.base.h);
+  const s = {
+    id: uid(), name: 'Surface ' + (state.surfaces.length + 1), preset: 'single',
+    anchors: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+    params: {}, overrides: {}, artworkId: null, blend: 0.5, opacity: 1, visible: true,
+    light: 'smooth', fabric: 0,
+  };
+  state.surfaces.push(s); rt.sel = s.id; rt.activeHandle = null; rt.activeStep = null;
+  refreshUI(); requestRender();
+  return s;
+}
+function addStairs() {
+  if (!state.base) return toast('Choose a base photo first');
+  pushHistory();
+  const W = stage.clientWidth, Hh = stage.clientHeight, P = (x, y) => toImage([W * x, Hh * y]);
+  const s = {
+    id: uid(), name: 'Stairs ' + (state.surfaces.filter(x => x.preset === 'stairs').length + 1), preset: 'stairs',
+    anchors: [P(.28, .74), P(.72, .74), P(.72, .8), P(.28, .8), P(.42, .26), P(.58, .26), P(.58, .29), P(.42, .29)],
+    params: { steps: 10, offset: 0, total: 0 }, overrides: {}, artworkId: null, blend: 0.5, opacity: 1, visible: true,
+    light: 'pixel', fabric: 0,
+  };
+  state.surfaces.push(s); rt.sel = s.id; rt.activeHandle = null; rt.activeStep = null;
+  refreshUI(); requestRender();
+  toast('Drag the 8 corners onto the bottom and top steps');
+  return s;
+}
+function deleteSelected() {
+  const s = selSurface(); if (!s) return;
+  pushHistory();
+  state.surfaces = state.surfaces.filter(x => x !== s); rt.sel = null;
+  refreshUI(); requestRender();
+}
+
+/* =====================================================================
+   UI
+   ===================================================================== */
+let toastTimer = 0;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function refreshUI() {
+  const ul = $('surfList'); ul.textContent = '';
+  for (const s of state.surfaces) {
+    const li = document.createElement('li'); if (s.id === rt.sel) li.className = 'sel';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name;
+    const eye = document.createElement('button'); eye.className = 'eye' + (s.visible ? '' : ' off');
+    eye.textContent = s.visible ? '●' : '○'; eye.title = s.visible ? 'Hide' : 'Show';
+    eye.onclick = e => { e.stopPropagation(); pushHistory(); s.visible = !s.visible; refreshUI(); requestRender(); };
+    li.onclick = () => { if (rt.sel !== s.id) { rt.activeStep = null; } rt.sel = s.id; rt.activeHandle = null; refreshUI(); requestRender(); };
+    li.append(nm, eye); ul.append(li);
+  }
+  const s = selSurface();
+  $('insp').classList.toggle('hidden', !s); $('noSel').classList.toggle('hidden', !!s);
+  if (s) {
+    if (document.activeElement !== $('sName')) $('sName').value = s.name;
+    $('sBlend').value = Math.round(s.blend * 100); $('vBlend').textContent = Math.round(s.blend * 100);
+    $('sOpacity').value = Math.round(s.opacity * 100); $('vOpacity').textContent = Math.round(s.opacity * 100);
+    $('sLight').value = s.light;
+    $('lightNote').textContent = s.light === 'smooth'
+      ? 'Reads light from just outside the edges. Use this when replacing a graphic that is already in the photo, so it never shows through. Dots show the samples; red ones were ignored.'
+      : 'Reads light from the photo under the surface, including sharp shadows. Only for empty walls: anything already printed there shows through.';
+    $('fabricField').classList.toggle('hidden', s.light !== 'smooth');
+    $('sFabric').value = Math.round(s.fabric * 100); $('vFabric').textContent = Math.round(s.fabric * 100);
+    const th = $('thumb'); th.textContent = '';
+    const art = rt.art[s.artworkId];
+    if (art) { const im = new Image(); im.src = art.thumbURL; im.alt = state.artworks[s.artworkId].name; th.append(im); }
+    else { const sp = document.createElement('span'); sp.className = 'dim small'; sp.textContent = 'PNG · JPG · SVG'; th.append(sp); }
+    $('btnArtClear').disabled = !art;
+    $('convexWarn').classList.toggle('hidden', quadsOf(s).every(q => isConvex(q.corners)));
+    const st = s.preset === 'stairs';
+    $('stairsBox').classList.toggle('hidden', !st);
+    $('btnRot').classList.toggle('hidden', st);
+    if (st) {
+      const p = stairParams(s);
+      for (const [id, v] of [['stSteps', p.steps], ['stOffset', p.offset], ['stTotal', p.total]])
+        if (document.activeElement !== $(id)) $(id).value = v;
+      const tweaked = Object.keys(s.overrides).filter(k => +k < p.steps).length;
+      $('stStepInfo').textContent = rt.activeStep != null && rt.activeStep < p.steps
+        ? `Step ${String(p.offset + rt.activeStep + 1).padStart(2, '0')} selected: drag its orange corners, or use the arrow keys after clicking one. Esc to finish.`
+        : 'Click a step to fine-tune its corners.' + (tweaked ? ` ${tweaked} step${tweaked > 1 ? 's' : ''} tweaked.` : '');
+      $('stReset').disabled = !tweaked;
+      // Canvas size: one riser wide, all risers stacked tall (treads are skipped).
+      const sz = s.params.size || {};
+      if (document.activeElement !== $('stW')) $('stW').value = sz.w || '';
+      if (document.activeElement !== $('stH')) $('stH').value = sz.h || '';
+      $('stUnit').value = sz.unit || 'in';
+      const fmt = v => String(+v.toFixed(2));
+      if (sz.w > 0 && sz.h > 0) {
+        const u = sz.unit || 'in', cw = sz.w, ch = sz.h * p.total, ratio = cw / ch;
+        $('stCanvas').innerHTML = '';
+        const b = document.createElement('b'); b.textContent = `Design the artwork at ${fmt(cw)} × ${fmt(ch)} ${u}`;
+        $('stCanvas').append(b, document.createTextNode(
+          ` (${fmt(ratio)} : 1). That is ${p.total} risers of ${fmt(sz.w)} × ${fmt(sz.h)} ${u}; the strips are cut from the bottom up.`));
+        const art = rt.art[s.artworkId];
+        const off = art ? (art.w / art.h) / ratio - 1 : 0;
+        $('stRatioWarn').classList.toggle('hidden', Math.abs(off) < 0.02);
+        if (Math.abs(off) >= 0.02) $('stRatioWarn').textContent =
+          `This artwork is ${fmt(art.w / art.h)} : 1, the stairs need ${fmt(ratio)} : 1. It will look ${Math.round(Math.abs(off) * 100)}% ${off > 0 ? 'squashed (too short)' : 'stretched (too tall)'} on the steps.`;
+      } else {
+        $('stCanvas').textContent = ''; $('stCanvas').className = 'small dim';
+        $('stCanvas').textContent = 'Enter the riser size to see what canvas to design at.';
+        $('stRatioWarn').classList.add('hidden');
+      }
+      if (sz.w > 0 && sz.h > 0) $('stCanvas').className = 'small';
+    }
+  }
+  const x = state.exportOpts;
+  $('xOn').checked = x.on; $('xName').checked = x.showName; $('xDate').checked = x.showDate; $('xCorner').value = x.corner;
+  if (document.activeElement !== $('xNote')) $('xNote').value = x.note;
+  if (document.activeElement !== $('projName')) $('projName').value = state.name;
+  $('btnGuides').checked = rt.guides;
+}
+
+// Sliders: one undo step per drag, not one per tick.
+function bindSlider(id, key, label) {
+  let armed = true;
+  $(id).addEventListener('input', e => {
+    const s = selSurface(); if (!s) return;
+    if (armed) { pushHistory(); armed = false; }
+    s[key] = e.target.value / 100; $(label).textContent = e.target.value; requestRender();
+  });
+  $(id).addEventListener('change', () => { armed = true; });
+}
+bindSlider('sBlend', 'blend', 'vBlend');
+bindSlider('sOpacity', 'opacity', 'vOpacity');
+bindSlider('sFabric', 'fabric', 'vFabric');
+$('sLight').addEventListener('change', e => {
+  const s = selSurface(); if (!s) return;
+  pushHistory(); s.light = e.target.value; refreshUI(); requestRender();
+});
+
+$('sName').addEventListener('input', e => { const s = selSurface(); if (s) { s.name = e.target.value || 'Surface'; refreshUI(); } });
+$('projName').addEventListener('input', e => { state.name = e.target.value.trim() || 'Untitled'; });
+$('btnAddSingle').onclick = addSurface;
+$('btnAddStairs').onclick = addStairs;
+$('btnDel').onclick = deleteSelected;
+$('btnGuides').onchange = e => { rt.guides = e.target.checked; e.target.blur(); refreshUI(); requestRender(); };
+$('btnRot').onclick = () => { const s = selSurface(); if (!s || s.preset !== 'single') return; pushHistory(); s.anchors.unshift(s.anchors.pop()); rt.activeHandle = null; requestRender(); };
+$('btnFlip').onclick = () => {
+  const s = selSurface(); if (!s) return;
+  pushHistory();
+  const flip4 = a => [a[1], a[0], a[3], a[2]];
+  s.anchors = s.preset === 'stairs' ? [...flip4(s.anchors.slice(0, 4)), ...flip4(s.anchors.slice(4))] : flip4(s.anchors);
+  for (const k in s.overrides) s.overrides[k] = flip4(s.overrides[k]);
+  rt.activeHandle = null; requestRender();
+};
+function bindStairInput(id, key) {
+  $(id).addEventListener('change', e => {
+    const s = selSurface(); if (!s || s.preset !== 'stairs') return;
+    const v = Math.round(+e.target.value);
+    if (!Number.isFinite(v)) return refreshUI();
+    pushHistory();
+    if (key === 'total') s.params.total = v;
+    else {
+      const before = stairParams(s), auto = before.total === before.steps + before.offset;
+      s.params[key] = v;
+      if (auto) s.params.total = 0;   // total follows steps until set by hand
+    }
+    if (rt.activeStep != null && rt.activeStep >= stairParams(s).steps) rt.activeStep = null;
+    refreshUI(); requestRender();
+  });
+}
+for (const id of ['stW', 'stH', 'stUnit']) $(id).addEventListener('change', () => {
+  const s = selSurface(); if (!s || s.preset !== 'stairs') return;
+  pushHistory();
+  const w = parseFloat($('stW').value), h = parseFloat($('stH').value);
+  s.params.size = { w: w > 0 ? w : 0, h: h > 0 ? h : 0, unit: $('stUnit').value };
+  refreshUI();
+});
+bindStairInput('stSteps', 'steps');
+bindStairInput('stOffset', 'offset');
+bindStairInput('stTotal', 'total');
+$('stReset').onclick = () => { const s = selSurface(); if (!s) return; pushHistory(); s.overrides = {}; rt.activeHandle = null; refreshUI(); requestRender(); };
+$('btnArtClear').onclick = () => { const s = selSurface(); if (!s) return; pushHistory(); s.artworkId = null; refreshUI(); requestRender(); };
+for (const [id, key, prop] of [['xOn', 'on', 'checked'], ['xName', 'showName', 'checked'], ['xDate', 'showDate', 'checked'], ['xCorner', 'corner', 'value'], ['xNote', 'note', 'value']])
+  $(id).addEventListener('input', e => { state.exportOpts[key] = e.target[prop]; });
+
+$('zIn').onclick = () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.25);
+$('zOut').onclick = () => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 0.8);
+$('zFit').onclick = fitView;
+
+// File pickers
+$('btnBase').onclick = $('btnBase2').onclick = () => $('fBase').click();
+$('btnArt').onclick = () => $('fArt').click();
+$('btnOpen').onclick = () => { if (okToReplace('Opening a project')) $('fProj').click(); };
+$('fBase').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await handleBaseFile(f); };
+$('fArt').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await handleArtFile(f); };
+$('fProj').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await openProjectFile(f); };
+
+// Anything that throws away the current project asks first, and leaves an undo step.
+function okToReplace(what) {
+  if (!state.base) return true;
+  return confirm(`${what} replaces the current project “${state.name}”.\n\nYou can still undo with ⌘Z / Ctrl+Z.`);
+}
+async function handleBaseFile(file) {
+  try {
+    const hadBase = !!state.base;
+    const dataURL = await readAs(file, 'readAsDataURL');
+    pushProjectHistory();
+    await setBase(dataURL, file.name);
+    if (hadBase && state.surfaces.length) toast('Photo replaced. Check that the surfaces still line up.');
+    refreshUI();
+  } catch (err) { toast(err.message); }
+}
+async function handleArtFile(file) {
+  try {
+    const s = selSurface() || addSurface(); if (!s) return;
+    const id = await addArtwork(await readAs(file, 'readAsDataURL'), file.name);
+    pushHistory(); s.artworkId = id;
+    refreshUI(); requestRender();
+  } catch (err) { toast(err.message); }
+}
+
+// Drag and drop: JSON opens a project; first image is the photo, later images are artwork.
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', async e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  if (/json$/i.test(f.type) || /\.json$/i.test(f.name)) return okToReplace('Opening a project') && openProjectFile(f);
+  if (!/^image\//.test(f.type)) return toast('Drop an image or a project .json');
+  if (!state.base) return handleBaseFile(f);
+  await handleArtFile(f);
+  toast('Added as artwork. To change the photo, use “Choose photo…”.');
+});
+
+/* ---------- pointer interaction on the stage ---------- */
+// Nearest handle within reach; step corners win ties because they sit on top.
+function hitHandle(s, sp) {
+  let best = null, bd = 14;
+  for (const h of handlesOf(s)) {
+    const p = toScreen(h.p), d = Math.hypot(p[0] - sp[0], p[1] - sp[1]) - (h.kind === 'step' ? 2 : 0);
+    if (d < bd) { bd = d; best = h; }
+  }
+  return best;
+}
+const stagePoint = e => { const r = ov.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+
+ov.addEventListener('pointerdown', e => {
+  if (!state.base) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const sp = stagePoint(e), ip = toImage(sp);
+  ov.setPointerCapture(e.pointerId);
+  const pan = () => { rt.drag = { type: 'pan', sx: sp[0], sy: sp[1], tx: rt.view.tx, ty: rt.view.ty }; };
+  if (rt.space || e.button === 1) return pan();
+  if (e.button !== 0) return;
+  const cur = selSurface();
+  if (cur && cur.visible && rt.guides) {
+    const h = hitHandle(cur, sp);
+    if (h) {
+      pushHistory(); rt.activeHandle = h.key;
+      rt.drag = { type: 'handle', surface: cur, key: h.key, ox: h.p[0] - ip[0], oy: h.p[1] - ip[1], pos: h.p };
+      return requestRender();
+    }
+  }
+  for (let i = state.surfaces.length - 1; i >= 0; i--) {
+    const s = state.surfaces[i];
+    const hit = s.visible && quadsOf(s).find(q => pointInPoly(ip, q.corners));
+    if (!hit) continue;
+    rt.activeStep = s.preset === 'stairs' ? hit.index : null;
+    rt.sel = s.id; rt.activeHandle = null;
+    rt.drag = { type: 'move', surface: s, start: ip, orig: s.anchors.map(a => a.slice()), moved: false };
+    refreshUI(); return requestRender();
+  }
+  if (rt.sel) { rt.sel = null; rt.activeHandle = null; rt.activeStep = null; refreshUI(); requestRender(); }
+  pan();
+});
+ov.addEventListener('pointermove', e => {
+  const d = rt.drag, sp = stagePoint(e);
+  if (!d) {
+    const cur = selSurface();
+    ov.style.cursor = rt.space ? 'grab' : (cur && rt.guides && hitHandle(cur, sp) ? 'crosshair' : 'default');
+    return;
+  }
+  const ip = toImage(sp);
+  if (d.type === 'pan') { rt.view.tx = d.tx + sp[0] - d.sx; rt.view.ty = d.ty + sp[1] - d.sy; return applyView(); }
+  if (d.type === 'handle') { d.pos = [ip[0] + d.ox, ip[1] + d.oy]; moveHandle(d.surface, d.key, d.pos); return requestRender(); }
+  if (d.type === 'move') {
+    const dx = ip[0] - d.start[0], dy = ip[1] - d.start[1];
+    if (!d.moved) { if (Math.hypot(dx, dy) * rt.view.s < 3) return; d.moved = true; pushHistoryWith(d.surface, d.orig); }
+    d.surface.anchors = d.orig.map(a => [a[0] + dx, a[1] + dy]);
+    requestRender();
+  }
+});
+// Record the pre-drag corners (the surface has not been changed yet at this point).
+function pushHistoryWith(surface, orig) { const keep = surface.anchors; surface.anchors = orig; pushHistory(); surface.anchors = keep; }
+function endDrag() { if (!rt.drag) return; rt.drag = null; refreshUI(); requestRender(); }
+ov.addEventListener('pointerup', endDrag);
+ov.addEventListener('pointercancel', endDrag);
+ov.addEventListener('wheel', e => {
+  if (!state.base) return;
+  e.preventDefault();
+  const sp = stagePoint(e);
+  if (e.ctrlKey || e.metaKey) zoomAt(sp[0], sp[1], Math.exp(-e.deltaY * 0.01));
+  else { rt.view.tx -= e.deltaX; rt.view.ty -= e.deltaY; applyView(); }
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox';
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); return saveProject(); }
+  if (typing) return;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+  if (e.key === ' ') { rt.space = true; e.preventDefault(); return; }
+  if (e.key.toLowerCase() === 'h') { rt.guides = !rt.guides; refreshUI(); return requestRender(); }
+  const s = selSurface(); if (!s) return;
+  if (e.key === 'Escape') { rt.activeStep = null; rt.activeHandle = null; refreshUI(); return requestRender(); }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return deleteSelected(); }
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (dir) {
+    // Nudge the active corner (or the whole surface) by one screen pixel; Shift = 10.
+    e.preventDefault();
+    if (!e.repeat) pushHistory();
+    const step = (e.shiftKey ? 10 : 1) / rt.view.s;
+    const h = rt.activeHandle && handlesOf(s).find(h => h.key === rt.activeHandle);
+    if (h) moveHandle(s, h.key, [h.p[0] + dir[0] * step, h.p[1] + dir[1] * step]);
+    else s.anchors = s.anchors.map(a => [a[0] + dir[0] * step, a[1] + dir[1] * step]);
+    refreshUI(); requestRender();
+  }
+});
+window.addEventListener('keyup', e => { if (e.key === ' ') rt.space = false; });
+new ResizeObserver(() => requestRender()).observe(stage);
+
+/* =====================================================================
+   Save / open / export
+   ===================================================================== */
+function download(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const safeName = () => (state.name || 'insitu').replace(/[^\w一-鿿.-]+/g, '-').replace(/^-+|-+$/g, '') || 'insitu';
+const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+
+// allArt: keep every artwork loaded this session (undo snapshots), not only the used ones.
+function projectDoc(allArt) {
+  const artworks = {};
+  const ids = allArt ? Object.keys(state.artworks) : new Set(state.surfaces.map(s => s.artworkId).filter(Boolean));
+  for (const id of ids) if (state.artworks[id]) artworks[id] = state.artworks[id];
+  return {
+    app: 'insitu', version: FORMAT_VERSION, name: state.name, base: state.base, artworks,
+    surfaces: JSON.parse(JSON.stringify(state.surfaces)), exportOpts: { ...state.exportOpts },
+  };
+}
+function saveProject() {
+  if (!state.base) return toast('Nothing to save yet');
+  download(new Blob([JSON.stringify(projectDoc())], { type: 'application/json' }), safeName() + '.insitu.json');
+  toast('Project saved');
+}
+
+/* ---------- autosave to this browser (IndexedDB), never uploaded ---------- */
+const idb = {
+  open() {
+    return this.p || (this.p = new Promise((res, rej) => {
+      const r = indexedDB.open('insitu', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('kv', mode), req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => res(req.result); tx.onerror = () => rej(tx.error);
+    });
+  },
+  get(k) { return this.run('readonly', s => s.get(k)); },
+  put(k, v) { return this.run('readwrite', s => s.put(v, k)); },
+};
+// A cheap fingerprint of the project (no image data); write only when it changes.
+const autosaveKey = () => state.base
+  ? JSON.stringify([state.name, state.base.name, state.base.w, state.base.h, state.surfaces, state.exportOpts, Object.keys(state.artworks)])
+  : '';
+let autosaveLast = '', autosaveBusy = false;
+setInterval(async () => {
+  const k = autosaveKey();
+  if (!k || k === autosaveLast || autosaveBusy || rt.drag) return;
+  autosaveBusy = true;
+  try { await idb.put('autosave', { savedAt: Date.now(), doc: projectDoc() }); autosaveLast = k; }
+  catch (err) { console.warn('Autosave failed', err); }
+  autosaveBusy = false;
+}, 2000);
+async function offerRestore() {
+  let rec = null;
+  try { rec = await idb.get('autosave'); } catch { return; }
+  if (!rec || !rec.doc || state.base) return;
+  const mins = Math.round((Date.now() - rec.savedAt) / 60000);
+  const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 1440 ? `${Math.round(mins / 60)} h ago` : new Date(rec.savedAt).toLocaleDateString();
+  $('restoreInfo').textContent = `“${rec.doc.name}” · ${ago}`;
+  $('restoreBox').classList.remove('hidden');
+  $('btnRestore').onclick = async () => {
+    try { await loadProject(rec.doc); autosaveLast = autosaveKey(); toast('Restored'); }
+    catch (err) { toast('Could not restore: ' + err.message); }
+  };
+}
+async function openProjectFile(file) {
+  try {
+    const doc = JSON.parse(await readAs(file, 'readAsText'));
+    pushProjectHistory();
+    await loadProject(doc); toast('Project opened · ⌘Z goes back');
+  }
+  catch (err) { toast('Could not open that project: ' + err.message); }
+}
+async function loadProject(doc) {
+  if (!doc || doc.app !== 'insitu' || !doc.base || !Array.isArray(doc.surfaces)) throw new Error('not an InSitu project file');
+  if (doc.version > FORMAT_VERSION) throw new Error('made with a newer version');
+  for (const id in rt.art) gl.deleteTexture(rt.art[id].tex);
+  rt.art = {}; state.artworks = {}; state.surfaces = []; rt.sel = null; rt.activeHandle = null; rt.activeStep = null;
+  state.name = doc.name || 'Untitled';
+  Object.assign(state.exportOpts, doc.exportOpts || {});
+  await setBase(doc.base.dataURL, doc.base.name);
+  for (const id in doc.artworks || {}) await addArtwork(doc.artworks[id].dataURL, doc.artworks[id].name, id);
+  state.surfaces = doc.surfaces
+    .filter(s => PRESETS[s.preset] && Array.isArray(s.anchors))
+    .map(s => ({ params: {}, overrides: {}, blend: 0.5, opacity: 1, visible: true, name: 'Surface', light: 'pixel', fabric: 0, ...s, artworkId: rt.art[s.artworkId] ? s.artworkId : null }))
+    .filter(s => s.anchors.length === (s.preset === 'stairs' ? 8 : 4));
+  refreshUI(); requestRender();
+}
+
+function exportPNG() {
+  if (!state.base) return toast('Nothing to export yet');
+  renderGL();
+  const c = document.createElement('canvas'); c.width = glCanvas.width; c.height = glCanvas.height;
+  const x = c.getContext('2d');
+  x.drawImage(glCanvas, 0, 0);
+  const o = state.exportOpts;
+  const meta = [o.showName ? state.name : '', o.showDate ? today() : ''].filter(Boolean).join(' · ');
+  const lines = [o.note.trim(), meta].filter(Boolean);
+  if (o.on && lines.length) {
+    const fs = Math.max(12, Math.round(Math.max(c.width, c.height) * 0.013)), pad = Math.round(fs * 0.7), lh = Math.round(fs * 1.35);
+    x.font = `${fs}px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif`;
+    const bw = Math.max(...lines.map(l => x.measureText(l).width)) + pad * 2, bh = lines.length * lh + pad * 1.6;
+    const m = Math.round(fs * 0.9);
+    const bx = o.corner[1] === 'l' ? m : c.width - bw - m, by = o.corner[0] === 't' ? m : c.height - bh - m;
+    x.fillStyle = 'rgba(0,0,0,.62)'; x.beginPath(); x.roundRect(bx, by, bw, bh, fs * 0.4); x.fill();
+    x.fillStyle = '#fff'; x.textBaseline = 'middle';
+    lines.forEach((l, i) => x.fillText(l, bx + pad, by + pad * 0.8 + lh * (i + 0.5)));
+  }
+  c.toBlob(b => { download(b, `${safeName()}-${today()}.png`); toast(`Exported ${c.width} × ${c.height} px`); }, 'image/png');
+}
+$('btnSave').onclick = saveProject;
+$('btnExport').onclick = exportPNG;
+
+/* =====================================================================
+   PSD export (beta). Each quad becomes a smart-object layer. All layers of one
+   artwork point at the same embedded file, so in Photoshop editing the artwork
+   once updates every step. A step shows its own strip because the whole artwork
+   is placed on that step's plane (corners extrapolated past the riser) and a
+   layer mask cuts it to the riser. Nothing is lit or blended here: light, glass
+   and occlusion are left to Photoshop.
+   ===================================================================== */
+const loadScript = src => new Promise((res, rej) => {
+  const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src));
+  document.head.append(s);
+});
+function dataURLBytes(d) {
+  const bin = atob(d.slice(d.indexOf(',') + 1)), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+const canvasPNG = c => new Promise(res => c.toBlob(async b => res(new Uint8Array(await b.arrayBuffer())), 'image/png'));
+// Where the whole artwork goes so that uv rect q.uv lands exactly on q.corners.
+function fullArtCorners(q) {
+  const H = squareToQuad(q.corners); if (!H) return null;
+  const [u0, v0, u1, v1] = q.uv;
+  const pts = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([U, V]) => [(U - u0) / (u1 - u0), (V - v0) / (v1 - v0)]);
+  const wc = H[6] * .5 + H[7] * .5 + H[8];
+  if (pts.some(([s, t]) => Math.sign(H[6] * s + H[7] * t + H[8]) !== Math.sign(wc))) return null; // past the horizon
+  return pts.map(([s, t]) => applyH(H, s, t));
+}
+// Paint `img` (ImageData) placed on `corners` into a box of the document, bilinear.
+function warpInto(img, corners, box) {
+  const out = new ImageData(box.w, box.h), Hi = invert3(squareToQuad(corners));
+  const { width: iw, height: ih, data: src } = img, dst = out.data;
+  for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {
+    const px = box.x + x + .5, py = box.y + y + .5;
+    const w = Hi[6] * px + Hi[7] * py + Hi[8];
+    const u = (Hi[0] * px + Hi[1] * py + Hi[2]) / w * iw - .5, v = (Hi[3] * px + Hi[4] * py + Hi[5]) / w * ih - .5;
+    if (u < -1 || v < -1 || u > iw || v > ih) continue;
+    const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, o = (y * box.w + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      const at = (xx, yy) => src[(Math.min(ih - 1, Math.max(0, yy)) * iw + Math.min(iw - 1, Math.max(0, xx))) * 4 + c];
+      dst[o + c] = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+    }
+    // fade the outermost pixel of the artwork so the edge is not jagged
+    const edge = Math.min(u + 1, v + 1, iw - u, ih - v);
+    if (edge < 1) dst[o + 3] *= Math.max(0, edge);
+  }
+  return out;
+}
+function whiteCanvas(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  return c;
+}
+// InSitu's light as two editable layers over the artwork, inside the surface:
+//   Multiply with min(f, 1) gives the shadows exactly;
+//   Color Dodge with 1 - 1/f gives brightening by f exactly (base / (1 - d) = base * f).
+// Lower either layer's opacity to soften it, or hide it to start from flat artwork.
+function lightLayers(s, DW, DH, sc) {
+  if (s.blend <= 0) return [];
+  const f = shadeOf(s);
+  const cov = document.createElement('canvas'); cov.width = DW; cov.height = DH;
+  const cx = cov.getContext('2d'); cx.fillStyle = '#fff';
+  for (const q of quadsOf(s)) {
+    if (!isConvex(q.corners)) continue;
+    cx.beginPath(); q.corners.map(sc).forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.closePath(); cx.fill();
+  }
+  const a = cx.getImageData(0, 0, DW, DH).data;
+  const mul = new ImageData(DW, DH), dod = new ImageData(DW, DH);
+  let anyDodge = false;
+  for (let p = 0, o = 0; p < DW * DH; p++, o += 4) {
+    const al = a[o + 3];
+    for (let c = 0; c < 3; c++) {
+      const v = f[p * 3 + c] || 1;
+      mul.data[o + c] = Math.round(Math.min(v, 1) * 255);
+      const d = v > 1 ? 1 - 1 / v : 0;
+      dod.data[o + c] = Math.round(d * 255);
+      if (al && d > 0.01) anyDodge = true;
+    }
+    mul.data[o + 3] = dod.data[o + 3] = al;
+  }
+  const toCanvas2 = img => { const c = document.createElement('canvas'); c.width = DW; c.height = DH; c.getContext('2d').putImageData(img, 0, 0); return c; };
+  const out = [{ name: 'Light · shadows (from InSitu)', blendMode: 'multiply', left: 0, top: 0, canvas: toCanvas2(mul) }];
+  if (anyDodge) out.push({ name: 'Light · highlights (from InSitu)', blendMode: 'color dodge', left: 0, top: 0, canvas: toCanvas2(dod) });
+  return out;
+}
+async function exportPSD() {
+  if (!state.base) return toast('Nothing to export yet');
+  const surfaces = state.surfaces.filter(s => s.visible && rt.art[s.artworkId]);
+  if (!surfaces.length) return toast('Add artwork to a surface first');
+  toast('Building PSD…');
+  if (!window.agPsd) {
+    // Release build: ag-psd is embedded as text and only run now. Source checkout: vendor/.
+    const src = document.getElementById('ag-psd-src');
+    if (src) { const s = document.createElement('script'); s.textContent = src.textContent; document.head.append(s); }
+    else await loadScript('vendor/ag-psd.js');
+  }
+  const k = rt.k, DW = rt.baseCanvas.width, DH = rt.baseCanvas.height;
+  const sc = p => [p[0] * k, p[1] * k];
+  const linkedFiles = [], fileOf = {}, children = [];
+  let fallbacks = 0;
+
+  children.push({ name: 'Venue photo', canvas: rt.baseCanvas });
+  for (const s of surfaces) {
+    const meta = state.artworks[s.artworkId];
+    // Embed the original file when it is PNG or JPEG; SVG goes in as a sharp PNG.
+    let f = fileOf[s.artworkId];
+    if (!f) {
+      const c = await toCanvas(meta.dataURL, 4096);
+      const isJpg = /^data:image\/jpe?g/i.test(meta.dataURL), isPng = /^data:image\/png/i.test(meta.dataURL);
+      const data = isPng || isJpg ? dataURLBytes(meta.dataURL) : await canvasPNG(c);
+      const w = c.origW || c.width, h = c.origH || c.height;
+      f = fileOf[s.artworkId] = { id: crypto.randomUUID(), w, h, img: c.getContext('2d').getImageData(0, 0, c.width, c.height) };
+      linkedFiles.push({ id: f.id, name: (meta.name || 'artwork').replace(/\.svg$/i, '.png'), type: isJpg ? 'JPEG' : 'png ', creator: '8BIM', data });
+    }
+    const layers = [];
+    for (const q of quadsOf(s)) {
+      if (!isConvex(q.corners)) continue;
+      const riser = q.corners.map(sc);
+      let place = fullArtCorners({ corners: riser, uv: q.uv }), fileId = f.id, pw = f.w, ph = f.h, img = f.img;
+      if (!place) {
+        // Too steep to extend this step to the whole artwork: give it its own copy of just its strip.
+        fallbacks++;
+        const sy = Math.round(q.uv[1] * f.img.height), ey = Math.round(q.uv[3] * f.img.height);
+        const strip = document.createElement('canvas'); strip.width = f.img.width; strip.height = Math.max(1, ey - sy);
+        strip.getContext('2d').putImageData(f.img, 0, -sy);
+        img = strip.getContext('2d').getImageData(0, 0, strip.width, strip.height);
+        fileId = crypto.randomUUID(); pw = strip.width; ph = strip.height; place = riser;
+        linkedFiles.push({ id: fileId, name: `${meta.name || 'artwork'} strip ${q.label || ''}.png`, type: 'png ', creator: '8BIM', data: await canvasPNG(strip) });
+      }
+      // Layer pixels and mask only cover the riser (plus a margin); Photoshop
+      // re-renders the full smart object from its corners when it is edited.
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of riser) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const box = { x: Math.max(0, Math.floor(x0) - 2), y: Math.max(0, Math.floor(y0) - 2) };
+      box.w = Math.min(DW, Math.ceil(x1) + 2) - box.x; box.h = Math.min(DH, Math.ceil(y1) + 2) - box.y;
+      if (box.w <= 0 || box.h <= 0) continue;
+      const pix = document.createElement('canvas'); pix.width = box.w; pix.height = box.h;
+      pix.getContext('2d').putImageData(warpInto(img, place, box), 0, 0);
+      const m = document.createElement('canvas'); m.width = box.w; m.height = box.h;
+      const mx = m.getContext('2d'); mx.fillStyle = '#000'; mx.fillRect(0, 0, box.w, box.h);
+      mx.fillStyle = '#fff'; mx.beginPath(); riser.forEach(([x, y], i) => i ? mx.lineTo(x - box.x, y - box.y) : mx.moveTo(x - box.x, y - box.y)); mx.closePath(); mx.fill();
+      const flat = place.flat();
+      layers.push({
+        name: s.preset === 'stairs' ? `Step ${q.label}` : s.name,
+        left: box.x, top: box.y, canvas: pix, opacity: s.opacity,
+        mask: { left: box.x, top: box.y, right: box.x + box.w, bottom: box.y + box.h, defaultColor: 0, canvas: m },
+        placedLayer: { id: fileId, placed: crypto.randomUUID(), type: 'raster', transform: flat, nonAffineTransform: flat, width: pw, height: ph },
+      });
+    }
+    layers.push(...lightLayers(s, DW, DH, sc));
+    // ag-psd lists layers bottom first; steps are numbered from the bottom anyway.
+    // The group's mask starts white: paint black on it once (railings, people) and
+    // every step and the light layers are hidden there together.
+    children.push({
+      name: s.name, opened: true, children: layers,
+      mask: { top: 0, left: 0, bottom: DH, right: DW, defaultColor: 255, canvas: whiteCanvas(DW, DH) },
+    });
+  }
+  renderGL();
+  const comp = document.createElement('canvas'); comp.width = DW; comp.height = DH;
+  comp.getContext('2d').drawImage(glCanvas, 0, 0);
+  const psd = { width: DW, height: DH, canvas: comp, children, linkedFiles };
+  const buf = agPsd.writePsd(psd, { generateThumbnail: false });
+  download(new Blob([buf], { type: 'image/vnd.adobe.photoshop' }), `${safeName()}-${today()}.psd`);
+  window.__lastPSD = buf; // for testing
+  toast(`PSD exported · ${children.length - 1} item(s)` + (fallbacks ? ` · ${fallbacks} step(s) too steep to share the artwork` : ''));
+}
+$('btnPSD').onclick = () => exportPSD().catch(err => { console.error(err); toast('PSD export failed: ' + err.message); });
+
+/* =====================================================================
+   Demo scene — generated in code, so the repo ships no third-party images.
+   ===================================================================== */
+async function loadDemo() {
+  const W = 1600, Hh = 1000;
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  const x = c.getContext('2d');
+  // ceiling, floor
+  let g = x.createLinearGradient(0, 0, 0, 330); g.addColorStop(0, '#cfd3d8'); g.addColorStop(1, '#e9ebee');
+  x.fillStyle = g; x.fillRect(0, 0, W, Hh);
+  g = x.createLinearGradient(0, 700, 0, Hh); g.addColorStop(0, '#8b8378'); g.addColorStop(1, '#5e574e');
+  x.fillStyle = g; x.beginPath(); x.moveTo(0, 860); x.lineTo(1320, 690); x.lineTo(W, 720); x.lineTo(W, Hh); x.lineTo(0, Hh); x.fill();
+  // side wall receding to the right
+  const wall = [[90, 110], [1320, 290], [1320, 690], [90, 880]];
+  const poly = pts => { x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); };
+  g = x.createLinearGradient(90, 0, 1320, 0); g.addColorStop(0, '#f1ede6'); g.addColorStop(1, '#b9b4ab');
+  x.fillStyle = g; poly(wall); x.fill();
+  // far wall
+  g = x.createLinearGradient(1320, 0, W, 0); g.addColorStop(0, '#a9a59d'); g.addColorStop(1, '#c4c0b8');
+  x.fillStyle = g; poly([[1320, 290], [W, 250], [W, 720], [1320, 690]]); x.fill();
+  // an older graphic already hanging on the wall (to be replaced)
+  const HW = squareToQuad(wall);
+  const onWall = (u0, v0, u1, v1) => poly([applyH(HW, u0, v0), applyH(HW, u1, v0), applyH(HW, u1, v1), applyH(HW, u0, v1)]);
+  x.fillStyle = '#d9480f'; onWall(.16, .22, .84, .74); x.fill();
+  x.fillStyle = '#2b2118';
+  for (let i = 0; i < 6; i++) { const u = .2 + i * .06; onWall(u, .3, u + .03, .66); x.fill(); }
+  x.fillStyle = '#ffe8cc'; x.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const a = i / 48 * Math.PI * 2, p = applyH(HW, .67 + .1 * Math.cos(a), .48 + .17 * Math.sin(a));
+    i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]);
+  }
+  x.fill();
+  // light and shadow falling across the side wall
+  x.save(); poly(wall); x.clip();
+  g = x.createLinearGradient(300, 100, 760, 900);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.45, 'rgba(0,0,0,0)'); g.addColorStop(.5, 'rgba(20,24,40,.42)');
+  g.addColorStop(.66, 'rgba(20,24,40,.42)'); g.addColorStop(.71, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, W, Hh);
+  g = x.createRadialGradient(330, 300, 20, 330, 300, 420); g.addColorStop(0, 'rgba(255,244,214,.55)'); g.addColorStop(1, 'rgba(255,244,214,0)');
+  x.fillStyle = g; x.fillRect(0, 0, W, Hh);
+  x.restore();
+  await setBase(c.toDataURL('image/jpeg', 0.92), 'demo-scene.jpg');
+
+  const a = document.createElement('canvas'); a.width = 1600; a.height = 800;
+  const y = a.getContext('2d');
+  g = y.createLinearGradient(0, 0, 1600, 800); g.addColorStop(0, '#0b3d5c'); g.addColorStop(1, '#12806a');
+  y.fillStyle = g; y.fillRect(0, 0, 1600, 800);
+  y.strokeStyle = 'rgba(255,255,255,.22)'; y.lineWidth = 2;
+  for (let i = 0; i <= 16; i++) { y.beginPath(); y.moveTo(i * 100, 0); y.lineTo(i * 100, 800); y.stroke(); }
+  for (let i = 0; i <= 8; i++) { y.beginPath(); y.moveTo(0, i * 100); y.lineTo(1600, i * 100); y.stroke(); }
+  y.strokeStyle = '#ffd166'; y.lineWidth = 10; y.beginPath(); y.arc(1300, 400, 220, 0, Math.PI * 2); y.stroke();
+  y.strokeStyle = '#fff'; y.lineWidth = 12; y.strokeRect(6, 6, 1588, 788);
+  y.fillStyle = '#fff'; y.textBaseline = 'middle';
+  y.font = '700 150px -apple-system, "Segoe UI", Roboto, sans-serif'; y.fillText('YOUR ARTWORK', 90, 330);
+  y.font = '400 56px -apple-system, "Segoe UI", Roboto, sans-serif'; y.fillText('Sample graphic · 2 : 1 · straight lines stay straight', 96, 480);
+  const id = await addArtwork(a.toDataURL('image/png'), 'demo-artwork.png');
+
+  // Place the surface as a true rectangle on the wall plane.
+  const H = squareToQuad(wall);
+  state.surfaces = [{
+    id: uid(), name: 'Wall graphic', preset: 'single',
+    anchors: [applyH(H, .16, .22), applyH(H, .84, .22), applyH(H, .84, .74), applyH(H, .16, .74)],
+    params: {}, overrides: {}, artworkId: id, blend: 0.7, opacity: 1, visible: true,
+    light: 'smooth', fabric: 0,
+  }];
+  rt.sel = state.surfaces[0].id;
+  state.name = 'Wall demo';
+  refreshUI(); requestRender();
+}
+
+// A flight of stairs drawn from a small 3D model, so the riser positions are known
+// exactly: the placed surface should line up with every drawn riser.
+async function loadStairsDemo() {
+  const W = 1600, Hh = 1000, N = 12, RISE = 0.17, RUN = 0.3, HALF = 1.5;
+  const C = [0.4, 1.2, -3.2], th = 5 * Math.PI / 180, F = 1100, CX = 800, CY = 430;
+  const P = ([X, Y, Z]) => {
+    const x = X - C[0], y = Y - C[1], z = Z - C[2];
+    const yc = y * Math.cos(th) - z * Math.sin(th), zc = y * Math.sin(th) + z * Math.cos(th);
+    return [CX + F * x / zc, CY - F * yc / zc];
+  };
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  const x = c.getContext('2d');
+  const poly = (pts, fill) => { x.beginPath(); pts.map(P).forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fillStyle = fill; x.fill(); };
+  x.fillStyle = '#d7d4cf'; x.fillRect(0, 0, W, Hh);
+  const topY = N * RISE, topZ = N * RUN;
+  poly([[-6, 0, -1], [6, 0, -1], [6, 0, 30], [-6, 0, 30]], '#7d756b');                       // floor
+  poly([[-6, topY, topZ], [6, topY, topZ], [6, 6, topZ + 0.01], [-6, 6, topZ + 0.01]], '#e4e0d8'); // upper floor wall
+  poly([[-HALF, 0, -1], [-HALF, 6, -1], [-HALF, 6, topZ], [-HALF, 0, topZ]], '#bdb6ab');    // left wall
+  poly([[HALF, 0, -1], [HALF, 6, -1], [HALF, 6, topZ], [HALF, 0, topZ]], '#a9a297');        // right wall
+  for (let k = N - 1; k >= 0; k--) {
+    const y0 = k * RISE, y1 = y0 + RISE, z0 = k * RUN, z1 = z0 + RUN;
+    poly([[-HALF, y1, z0], [HALF, y1, z0], [HALF, y1, z1], [-HALF, y1, z1]], '#9c958b');     // tread
+    const shade = 236 - k * 3;
+    poly([[-HALF, y1, z0], [HALF, y1, z0], [HALF, y0, z0], [-HALF, y0, z0]], `rgb(${shade},${shade - 4},${shade - 10})`); // riser
+  }
+  // a soft shadow falling across the lower right of the flight
+  const g = x.createLinearGradient(700, 0, 1150, 0);
+  g.addColorStop(0, 'rgba(25,25,40,0)'); g.addColorStop(1, 'rgba(25,25,40,.38)');
+  x.fillStyle = g; x.fillRect(0, 0, W, Hh);
+  await setBase(c.toDataURL('image/jpeg', 0.92), 'stairs-demo.jpg');
+
+  const a = document.createElement('canvas'); a.width = 1500; a.height = 1020;
+  const y = a.getContext('2d');
+  let gg = y.createLinearGradient(0, 0, 1500, 1020); gg.addColorStop(0, '#3a0ca3'); gg.addColorStop(1, '#f72585');
+  y.fillStyle = gg; y.fillRect(0, 0, 1500, 1020);
+  y.strokeStyle = '#ffd166'; y.lineWidth = 26; y.beginPath(); y.arc(1130, 510, 330, 0, Math.PI * 2); y.stroke();
+  y.strokeStyle = 'rgba(255,255,255,.35)'; y.lineWidth = 6;
+  for (let i = -10; i < 30; i++) { y.beginPath(); y.moveTo(i * 90, 1020); y.lineTo(i * 90 + 1020, 0); y.stroke(); }
+  y.fillStyle = '#fff'; y.textBaseline = 'middle';
+  y.font = '800 190px -apple-system, "Segoe UI", Roboto, sans-serif'; y.fillText('ONE IMAGE', 70, 330);
+  y.font = '800 190px -apple-system, "Segoe UI", Roboto, sans-serif'; y.fillText('12 STEPS', 70, 620);
+  y.font = '400 52px -apple-system, "Segoe UI", Roboto, sans-serif'; y.fillText('sample artwork · cut across every riser', 76, 860);
+  const id = await addArtwork(a.toDataURL('image/png'), 'demo-stairs-artwork.png');
+
+  const riser = k => { const y0 = k * RISE, z = k * RUN; return [[-HALF, y0 + RISE, z], [HALF, y0 + RISE, z], [HALF, y0, z], [-HALF, y0, z]].map(P); };
+  state.surfaces = [{
+    id: uid(), name: 'Stairs', preset: 'stairs', anchors: [...riser(0), ...riser(N - 1)],
+    params: { steps: N, offset: 0, total: 0 }, overrides: {}, artworkId: id, blend: 0.6, opacity: 1, visible: true,
+    light: 'pixel', fabric: 0,
+  }];
+  rt.sel = state.surfaces[0].id; rt.activeStep = null;
+  state.name = 'Stairs demo';
+  refreshUI(); requestRender();
+}
+const runDemo = fn => async () => {
+  if (!okToReplace('The demo')) return;
+  pushProjectHistory();
+  try { await fn(); toast('Demo loaded · ⌘Z goes back'); } catch (err) { toast(err.message); }
+};
+$('btnDemo').onclick = $('btnDemo2').onclick = runDemo(loadDemo);
+$('btnDemoStairs').onclick = $('btnDemoStairs2').onclick = runDemo(loadStairsDemo);
+
+/* ---------- boot ---------- */
+try {
+  if (!initGL()) throw new Error('WebGL 2 is not available in this browser.');
+} catch (err) {
+  $('empty').innerHTML = ''; const d = document.createElement('div'); d.className = 'big'; d.textContent = err.message; $('empty').append(d);
+}
+refreshUI();
+if (G) offerRestore();
+</script>
+</body>
+</html>
