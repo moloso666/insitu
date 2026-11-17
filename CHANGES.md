@@ -1,5 +1,14 @@
 # CHANGES
 
+## 2026-11-16 (6) 发布准备
+- Changed: `tools/build.mjs`, `dist/insitu.html`, `index.html`, `README.md`, `docs/*.jpg`, `vercel.json`；git 历史压成一个 commit
+- Why: 恢复单文件（ag-psd 以文本嵌入，导出 PSD 时才运行，1 MB）；README 重写（楼梯、画布尺寸、PSD 结构、隐私），配图全部由 demo 生成；清掉历史里的场馆名；Vercel 配置带 CSP `connect-src 'none'`，浏览器层面禁止任何网络请求。
+- Risk: 改 index.html 后要重跑 `node tools/build.mjs` 再 commit，否则 dist 过期。旧历史只留在本地 tag `pre-squash`。
+- Test Checklist:
+  - [x] dist/insitu.html 单独打开：demo、导出 PSD（不访问 vendor/）、PNG 正常
+  - [x] 加上 CSP 后全部功能正常，外部请求被拦
+  - [ ] requires user verification: README 文字和配图是否代表你想讲的故事
+
 ## 2026-11-16 (5)
 - Changed: `index.html`
 - Why: 导出的 PSD 打开后只有纯 artwork，PNG 里的光影没了，回 Photoshop 要重做；扶手等遮挡要逐级抠。现在每个表面在 PSD 里是一个组：组上带白色蒙版（涂一次黑，所有级和光影一起被挡住）；组内最上面两层是 InSitu 算的光影——"Light · shadows" Multiply、"Light · highlights" Color Dodge，叠起来正好等于 PNG 预览，可调透明度或关掉。单面表面也改成组。
