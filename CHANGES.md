@@ -1,5 +1,14 @@
 # CHANGES
 
+## 2026-11-17
+- Changed: `index.html`, `README.md`, `dist/insitu.html`
+- Why: Yue 的场景里有重复的画面，有的一模一样，有的同尺寸不同内容，还有"墙上三幅各显示一张大图的一部分"（赞助常用）。新增：Duplicate（⌘D，默认 linked＝同一张 artwork、PSD 里同一个 smart object）；Unlink（单独一份）；linked 一组可"Split image across them"（按照片里从左到右平分）或"Whole image on each"。给一个 linked 表面换 artwork 时整组一起换。列表里 linked 的有 🔗。每个表面新增可选 `crop`（artwork 的一部分），楼梯也支持。
+- Risk: 旧项目没有 crop，等于整张。Remove artwork 只影响当前表面。Split 不含间隙：artwork 按面板总宽设计，面板之间的空隙不占画面。
+- Test Checklist:
+  - [x] Wall demo 复制成三块并 split：各显示 1/3；PSD 里 1 个内嵌文件、3 组，外推角点与透视计算一致
+  - [x] Unlink 后变独立；⌘Z 恢复 linked；给 linked 的一块换图整组都换
+  - [ ] requires user verification: 真实项目里复制摆放、在 Photoshop 里改一次 linked 组是否全部更新
+
 ## 2026-11-16 (6) 发布准备
 - Changed: `tools/build.mjs`, `dist/insitu.html`, `index.html`, `README.md`, `docs/*.jpg`, `vercel.json`；git 历史压成一个 commit
 - Why: 恢复单文件（ag-psd 以文本嵌入，导出 PSD 时才运行，1 MB）；README 重写（楼梯、画布尺寸、PSD 结构、隐私），配图全部由 demo 生成；清掉历史里的场馆名；Vercel 配置带 CSP `connect-src 'none'`，浏览器层面禁止任何网络请求。

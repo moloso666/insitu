@@ -49,6 +49,12 @@ Click **Stairs demo** or **Wall demo** on the start screen to try it without any
 
 Place the corners where the real graphic will hang, and design the artwork at the size the vendor gives you; the mockup then shows its true proportions.
 
+## Copies and repeats
+
+- **Duplicate** (⌘D) makes a linked copy: same artwork, and in the PSD the same smart object, so editing it once updates every copy. Drag the copy's corners to where it really is in the photo.
+- **Unlink** gives one copy its own artwork, for a series of panels with the same size but different content.
+- **Split image across them**: linked panels show consecutive parts of one image, left to right, like three panels on a wall telling one picture. Design the artwork as wide as all the panels together; the gaps between them are skipped.
+
 ## Export
 
 - **PNG**: the preview as you see it, with an optional corner label (note, project name, date).

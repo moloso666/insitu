@@ -224,7 +224,20 @@
         <input type="range" id="sOpacity" min="0" max="100" step="1">
       </div>
 
-      <div class="btnrow"><button id="btnDel">Delete surface</button></div>
+      <h3>Copies</h3>
+      <div class="btnrow">
+        <button id="btnDup" title="Duplicate this surface (⌘D). The copy shares the same artwork">Duplicate</button>
+        <button id="btnUnlink" title="Give this surface its own copy of the artwork">Unlink</button>
+      </div>
+      <div class="dim small" id="linkInfo"></div>
+      <div id="splitBox" class="hidden" style="margin-top:6px">
+        <div class="btnrow">
+          <button id="btnSplit" title="Each linked surface shows its own part of the image, left to right">Split image across them</button>
+          <button id="btnWhole" title="Every linked surface shows the whole image">Whole image on each</button>
+        </div>
+      </div>
+
+      <div class="btnrow" style="margin-top:14px"><button id="btnDel">Delete surface</button></div>
     </div>
 
     <h3>Export label</h3>
@@ -313,7 +326,7 @@ const PRESETS = {
   single: {
     label: 'Flat surface',
     quads(surface) {
-      return [{ corners: surface.anchors, uv: [0, 0, 1, 1], index: 0 }];
+      return [{ corners: surface.anchors, uv: cropUV(surface, [0, 0, 1, 1]), index: 0 }];
     },
   },
   // Anchors: bottom riser TL,TR,BR,BL then top riser TL,TR,BR,BL.
@@ -335,12 +348,18 @@ const PRESETS = {
         const o = s.overrides[k];
         if (o) c = c.map((q, i) => [q[0] + o[i][0], q[1] + o[i][1]]);
         const g = p.offset + k, r = p.total - 1 - g;   // g counts from the bottom; strip r from the top
-        out.push({ corners: c, uv: [0, r / p.total, 1, (r + 1) / p.total], index: k, label: String(g + 1).padStart(2, '0') });
+        out.push({ corners: c, uv: cropUV(s, [0, r / p.total, 1, (r + 1) / p.total]), index: k, label: String(g + 1).padStart(2, '0') });
       }
       return out;
     },
   },
 };
+// A surface can show only a part of its artwork (s.crop, in artwork 0..1 units),
+// so one image can be split across several panels. Default: the whole image.
+function cropUV(s, uv) {
+  const c = s.crop || [0, 0, 1, 1], w = c[2] - c[0], h = c[3] - c[1];
+  return [c[0] + uv[0] * w, c[1] + uv[1] * h, c[0] + uv[2] * w, c[1] + uv[3] * h];
+}
 function stairParams(s) {
   const steps = Math.min(80, Math.max(2, Math.round(s.params.steps) || 10));
   const offset = Math.max(0, Math.round(s.params.offset) || 0);
@@ -1024,6 +1043,41 @@ function deleteSelected() {
   refreshUI(); requestRender();
 }
 
+// Surfaces that share this surface's artwork (including itself).
+function linkedOf(s) { return s.artworkId ? state.surfaces.filter(x => x.artworkId === s.artworkId) : [s]; }
+function duplicateSelected() {
+  const s = selSurface(); if (!s) return;
+  pushHistory();
+  const c = JSON.parse(JSON.stringify(s));
+  c.id = uid();
+  const base = s.name.replace(/\s+\d+$/, ''), n = state.surfaces.filter(x => x.name.replace(/\s+\d+$/, '') === base).length + 1;
+  c.name = `${base} ${n}`;
+  // Nudge the copy aside; its corners still need placing where it really is in the photo.
+  const dx = state.base.w * 0.04, dy = state.base.h * 0.03;
+  c.anchors = c.anchors.map(a => [a[0] + dx, a[1] + dy]);
+  state.surfaces.push(c); rt.sel = c.id; rt.activeStep = null; rt.activeHandle = null;
+  refreshUI(); requestRender();
+  toast(s.artworkId ? 'Linked copy added. Drag its corners into place.' : 'Copy added. Drag its corners into place.');
+}
+async function unlinkSelected() {
+  const s = selSurface(); if (!s || linkedOf(s).length < 2) return;
+  const a = state.artworks[s.artworkId];
+  pushHistory();
+  s.artworkId = await addArtwork(a.dataURL, a.name);
+  refreshUI(); requestRender();
+  toast('Unlinked: this surface now has its own copy of the artwork');
+}
+// Linked surfaces show consecutive parts of one image, ordered left to right in the photo.
+function splitAcross(whole) {
+  const s = selSurface(); if (!s) return;
+  const g = linkedOf(s); if (g.length < 2) return;
+  pushHistory();
+  const cx = x => { const q = quadsOf(x).flatMap(q => q.corners); return q.reduce((a, p) => a + p[0], 0) / q.length; };
+  g.sort((a, b) => cx(a) - cx(b)).forEach((x, i) => { if (whole) delete x.crop; else x.crop = [i / g.length, 0, (i + 1) / g.length, 1]; });
+  refreshUI(); requestRender();
+  if (!whole) toast(`Image split into ${g.length} parts, left to right. Design it ${g.length}× as wide as one panel.`);
+}
+
 /* =====================================================================
    UI
    ===================================================================== */
@@ -1036,7 +1090,8 @@ function refreshUI() {
   const ul = $('surfList'); ul.textContent = '';
   for (const s of state.surfaces) {
     const li = document.createElement('li'); if (s.id === rt.sel) li.className = 'sel';
-    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name;
+    const nm = document.createElement('span'); nm.className = 'nm';
+    nm.textContent = (linkedOf(s).length > 1 ? '🔗 ' : '') + s.name;
     const eye = document.createElement('button'); eye.className = 'eye' + (s.visible ? '' : ' off');
     eye.textContent = s.visible ? '●' : '○'; eye.title = s.visible ? 'Hide' : 'Show';
     eye.onclick = e => { e.stopPropagation(); pushHistory(); s.visible = !s.visible; refreshUI(); requestRender(); };
@@ -1060,6 +1115,13 @@ function refreshUI() {
     if (art) { const im = new Image(); im.src = art.thumbURL; im.alt = state.artworks[s.artworkId].name; th.append(im); }
     else { const sp = document.createElement('span'); sp.className = 'dim small'; sp.textContent = 'PNG · JPG · SVG'; th.append(sp); }
     $('btnArtClear').disabled = !art;
+    const group = linkedOf(s), others = group.length - 1;
+    $('btnUnlink').disabled = others < 1;
+    $('linkInfo').textContent = others
+      ? `Linked with ${others} other surface${others > 1 ? 's' : ''}: new artwork here changes them too, and in the PSD they are one smart object. ` +
+        (group.some(x => x.crop) ? `The image is split across them, left to right.` : `Each shows the whole image.`)
+      : 'Duplicate makes a linked copy: same artwork, one smart object in the PSD. Unlink a copy to change it on its own.';
+    $('splitBox').classList.toggle('hidden', others < 1);
     $('convexWarn').classList.toggle('hidden', quadsOf(s).every(q => isConvex(q.corners)));
     const st = s.preset === 'stairs';
     $('stairsBox').classList.toggle('hidden', !st);
@@ -1086,10 +1148,11 @@ function refreshUI() {
         $('stCanvas').append(b, document.createTextNode(
           ` (${fmt(ratio)} : 1). That is ${p.total} risers of ${fmt(sz.w)} × ${fmt(sz.h)} ${u}; the strips are cut from the bottom up.`));
         const art = rt.art[s.artworkId];
-        const off = art ? (art.w / art.h) / ratio - 1 : 0;
+        const cr = s.crop || [0, 0, 1, 1], aspect = art ? art.w * (cr[2] - cr[0]) / (art.h * (cr[3] - cr[1])) : 0;
+        const off = art ? aspect / ratio - 1 : 0;
         $('stRatioWarn').classList.toggle('hidden', Math.abs(off) < 0.02);
         if (Math.abs(off) >= 0.02) $('stRatioWarn').textContent =
-          `This artwork is ${fmt(art.w / art.h)} : 1, the stairs need ${fmt(ratio)} : 1. It will look ${Math.round(Math.abs(off) * 100)}% ${off > 0 ? 'squashed (too short)' : 'stretched (too tall)'} on the steps.`;
+          `This artwork is ${fmt(aspect)} : 1, the stairs need ${fmt(ratio)} : 1. It will look ${Math.round(Math.abs(off) * 100)}% ${off > 0 ? 'squashed (too short)' : 'stretched (too tall)'} on the steps.`;
       } else {
         $('stCanvas').textContent = ''; $('stCanvas').className = 'small dim';
         $('stCanvas').textContent = 'Enter the riser size to see what canvas to design at.';
@@ -1128,6 +1191,10 @@ $('projName').addEventListener('input', e => { state.name = e.target.value.trim(
 $('btnAddSingle').onclick = addSurface;
 $('btnAddStairs').onclick = addStairs;
 $('btnDel').onclick = deleteSelected;
+$('btnDup').onclick = duplicateSelected;
+$('btnUnlink').onclick = () => unlinkSelected().catch(err => toast(err.message));
+$('btnSplit').onclick = () => splitAcross(false);
+$('btnWhole').onclick = () => splitAcross(true);
 $('btnGuides').onchange = e => { rt.guides = e.target.checked; e.target.blur(); refreshUI(); requestRender(); };
 $('btnRot').onclick = () => { const s = selSurface(); if (!s || s.preset !== 'single') return; pushHistory(); s.anchors.unshift(s.anchors.pop()); rt.activeHandle = null; requestRender(); };
 $('btnFlip').onclick = () => {
@@ -1200,7 +1267,8 @@ async function handleArtFile(file) {
   try {
     const s = selSurface() || addSurface(); if (!s) return;
     const id = await addArtwork(await readAs(file, 'readAsDataURL'), file.name);
-    pushHistory(); s.artworkId = id;
+    pushHistory();
+    for (const x of linkedOf(s)) x.artworkId = id;   // linked copies change together
     refreshUI(); requestRender();
   } catch (err) { toast(err.message); }
 }
@@ -1294,6 +1362,7 @@ window.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); return saveProject(); }
   if (typing) return;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+  if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); return duplicateSelected(); }
   if (e.key === ' ') { rt.space = true; e.preventDefault(); return; }
   if (e.key.toLowerCase() === 'h') { rt.guides = !rt.guides; refreshUI(); return requestRender(); }
   const s = selSurface(); if (!s) return;
