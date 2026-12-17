@@ -1,5 +1,7 @@
 # InSitu
 
+**Try it: [insitu.yue.lu](https://insitu.yue.lu)**
+
 I'm a graphic designer working on event graphics, and I built this for the mockup I dreaded most: artwork on stairs.
 
 InSitu puts flat artwork onto a photo of the real venue, in correct perspective: stair risers, walls, banners. It is one HTML file. It runs entirely in your browser, works offline, and uploads nothing.
@@ -21,7 +23,7 @@ InSitu does the geometry for me. I mark the bottom and top step, and it works ou
 ## Use it
 
 - **Download** [`dist/insitu.html`](dist/insitu.html) and open it in a current browser (Chrome, Edge, Safari or Firefox; needs WebGL 2). That one file is the whole app.
-- Or open the hosted copy (link to come). It runs the same way: your photos never leave your computer.
+- Or open the hosted copy at [insitu.yue.lu](https://insitu.yue.lu). It runs the same way: your photos never leave your computer.
 
 Click **Stairs demo** or **Wall demo** on the start screen to try it without any files.
 

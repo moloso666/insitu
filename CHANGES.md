@@ -1,5 +1,15 @@
 # CHANGES
 
+## 2026-12-14 部署
+- Changed: `.gitignore`（Vercel CLI 自动加了 `.vercel`）；新建 Vercel 项目 `insitu`（Yue's projects，CLI 部署，没有接 GitHub 自动部署）
+- Why: 上线给录屏和发帖用。Production 在 https://insitu-omega.vercel.app ；`insitu.yue.lu` 已加到项目里，Cloudflare 的 CNAME `insitu → cname.vercel-dns.com`（DNS only / 灰云）12-16 已加。
+- Risk: 没接 git，以后改了 `index.html` 要手动 `npx vercel deploy --prod`。
+- Test Checklist:
+  - [x] 线上 200，CSP / Referrer-Policy / nosniff 三个 header 都在；`/.local/*`、`/README.md`、`/index.html` 都是 404
+  - [x] Chrome 里 Stairs demo 正常渲染，控制台无报错
+  - [x] (2026-12-16) insitu.yue.lu：Cloudflare CNAME 灰云已加，Let's Encrypt 证书签到 2027-03-16，200，三个 header 在，http → https 308
+  - [ ] 未测：线上导出 PSD / PNG（本地在同一 CSP 下测过）；Firefox、Safari
+
 ## 2026-11-17
 - Changed: `index.html`, `README.md`, `dist/insitu.html`
 - Why: Yue 的场景里有重复的画面，有的一模一样，有的同尺寸不同内容，还有"墙上三幅各显示一张大图的一部分"（赞助常用）。新增：Duplicate（⌘D，默认 linked＝同一张 artwork、PSD 里同一个 smart object）；Unlink（单独一份）；linked 一组可"Split image across them"（按照片里从左到右平分）或"Whole image on each"。给一个 linked 表面换 artwork 时整组一起换。列表里 linked 的有 🔗。每个表面新增可选 `crop`（artwork 的一部分），楼梯也支持。
